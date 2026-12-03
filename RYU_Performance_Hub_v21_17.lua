@@ -8915,6 +8915,8 @@ RYU_STATE.refreshDashboard = function()
     local roman = (RYU_STATE.CHAIN_ROMANS or {"I", "II", "III", "IV"})[RYU_STATE.selectedChainLevel] or "I"
         or (RYU_STATE.autoEquipChainEnabled and "AGUARDANDO/SELECIONANDO" or "MANUAL")
     if RYU_STATE.dashboardChainLabel and RYU_STATE.dashboardChainLabel.Parent then
+    local chainState = RYU_STATE.autoChainReadyCharacter == RYU_STATE.player.Character
+        and RYU_STATE.autoChainReadyLevel == RYU_STATE.selectedChainLevel and "EQUIPADA" or "AGUARDANDO"
         RYU_STATE.dashboardChainLabel.Text = "CHAIN " .. roman .. " • " .. chainState
     end
 

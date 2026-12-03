@@ -3868,9 +3868,8 @@ local function equipSelectedChainFromMenu(character, forceOpenMenu)
     local selectedLevel = math.clamp(RYU_STATE.selectedChainLevel, 1, 4)
     local selectedRoman = RYU_STATE.CHAIN_ROMANS[selectedLevel]
 
-    -- Explicitly confirm the slot-5 picker opened before searching/clicking.
-    -- If the frame hitch swallowed the first input, openChainMenuWithConfirmation
-    -- sends 5 once more only after confirming that the menu is still closed.
+    -- Press slot 5 once, wait for its picker, click the configured Chain,
+    -- then perform one read-only final check. Never toggle slot 5 again this life.
     local menuOpened, menuState, openReason = openChainMenuWithConfirmation(character)
     if not menuOpened then
         warn("[RYU] Chain picker did not open:", openReason)
@@ -3889,7 +3888,7 @@ local function equipSelectedChainFromMenu(character, forceOpenMenu)
         local menuStateNow = scanChainMenuState(selectedLevel)
         if not menuStateNow.IsOpen then
             -- The picker disappeared before the intended Chain could be
-            -- selected. Stop this attempt; the outer retry will reopen it.
+            -- selected. Stop this pass; do not press slot 5 again.
             return false, nil, "Chain picker closed before option selection"
         end
 
@@ -4089,8 +4088,8 @@ local function scheduleAutoEquipChain(character, delaySeconds)
             setStatus("CHAIN EQUIPADA: " .. tostring(chainName), RYU_STATE.COLORS.Green)
         else
             RYU_STATE.AUTOMATION_MANAGER.ChainAutoEquippedLevel = nil
-            setStatus("CHAIN NAO CONFIRMADA • VERIFICANDO NOVAMENTE", RYU_STATE.COLORS.Amber)
-            warn("[RYU] Auto Equip Chain not confirmed; will retry after cooldown.")
+            setStatus("CHAIN NAO CONFIRMADA • SEM NOVO TOGGLE NESTA VIDA", RYU_STATE.COLORS.Amber)
+            warn("[RYU] Chain not confirmed; no repeated slot-5 toggle will run before next Character.")
         end
     end)
 
@@ -9801,10 +9800,10 @@ print("[RYU] UI animation: " .. tostring(1 / RYU_STATE.CONFIG.UI_ANIMATION_INTER
 print("[RYU] FPS profile: stat memo + GUI tree snapshots + smaller Debloat batches + FS hold cooldown")
 print("[RYU] Overview: embedded inside Black Screen; main panel auto-minimizes when enabled")
 print("[RYU] Auto Invisible delay: " .. tostring(RYU_STATE.CONFIG.AUTO_INVISIBLE_DELAY) .. " seconds")
-print("[RYU] Sequencia Chain v21.16: teleporte -> tecla 5 uma vez -> clique Chain -> checagem final (" .. RYU_STATE.CONFIG.CHAIN_MAX_ATTEMPTS .. " tentativas)")
+print("[RYU] Sequencia Chain v21.16: teleporte -> tecla 5 uma vez -> clique Chain -> uma checagem final")
 print("[RYU] Chain selection: Chain " .. ({"I", "II", "III", "IV"})[RYU_STATE.selectedChainLevel])
-print("[RYU] Chain: identifica Tool slot 5, verifica Seated, menu, marcador de selecao e retry persistente")
-print("[RYU] Tecla fisica 5: somente fallback quando Roblox esta em primeiro plano")
+print("[RYU] Chain: sem Tool:Activate como rota principal; sem repeticao da tecla 5 nesta vida")
+print("[RYU] Tecla 5: Real em primeiro plano; VirtualUser/VirtualInputManager como rotas alternativas")
 print("[RYU] Chain trigger ToolTip anchor:", RYU_STATE.CONFIG.CHAIN_TOOL_TIP)
 print("[RYU] Auto Quest interval:", RYU_STATE.CONFIG.QUEST_SCAN_INTERVAL)
 print("[RYU] Auto Claim interval:", RYU_STATE.CONFIG.AUTO_CLAIM_SCAN_INTERVAL)

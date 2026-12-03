@@ -1,0 +1,9727 @@
+--// =====================================================================
+--// RYU HUB v21.7 - DUMBBELL MENU SELECTION + LIVE FS PROGRESSION
+--// SMART TRAINING + EDITABLE DELAYS + CENTRAL AUTOMATION MANAGER
+--// Roblox Luau | Real Executor
+--// =====================================================================
+
+local RYU_STATE = {}
+RYU_STATE.Players = game:GetService("Players")
+RYU_STATE.UserInputService = game:GetService("UserInputService")
+RYU_STATE.VirtualUser = game:GetService("VirtualUser")
+RYU_STATE.Lighting = game:GetService("Lighting")
+RYU_STATE.RunService = game:GetService("RunService")
+RYU_STATE.HttpService = game:GetService("HttpService")
+RYU_STATE.TweenService = game:GetService("TweenService")
+RYU_STATE.GuiService = game:GetService("GuiService")
+RYU_STATE.ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+RYU_STATE.player = RYU_STATE.Players.LocalPlayer
+
+--// =====================================================================
+--// AJUSTES SIMPLES - EDITE SOMENTE ESTA SECAO
+--// Edite somente os valores desta tabela. Nao mexa na CONFIGURACAO INTERNA abaixo.
+--// As opcoes ON/OFF sao salvas automaticamente no arquivo JSON do Real.
+--// =====================================================================
+
+RYU_STATE.AJUSTES = {
+    -- TEMPOS PRINCIPAIS
+    TEMPO_RESPAWN = 5,                 -- Espera depois que o novo personagem nasce.
+    INTERVALO_SALVAR_POSICAO = 1.15,   -- Frequencia de registro da ultima posicao.
+    INTERVALO_ANTI_AFK = 35,           -- Renova atividade antes do limite de inatividade.
+    TAMANHO_LOTE_DEBLOAT = 80,         -- Lotes menores reduzem picos de CPU durante o Debloat.
+    PAUSA_LOTE_DEBLOAT = 0.05,        -- Pausa maior suaviza a varredura em mapas grandes.
+    ATRASO_INVISIBILIDADE = 2.25,      -- Espera antes de pressionar T depois do spawn.
+
+    -- AUTO EQUIP CHAIN
+    CHAIN_ESCOLHIDA = 1,               -- 1=Chain I | 2=Chain II | 3=Chain III | 4=Chain IV.
+    ESPERA_APOS_RETORNO = 1.0,         -- Espera depois de voltar para a area, antes de abrir Chains.
+    ESPERA_MENU_CHAIN = 1.0,           -- Espera depois de equipar/ativar o item do slot 5.
+    ESPERA_CONFIRMAR_CHAIN = 0.9,      -- Tempo para confirmar que a Chain foi selecionada.
+    ESPERA_NOVA_TENTATIVA = 1.5,       -- Espera antes de tentar novamente.
+    TENTATIVAS_CHAIN = 2,              -- Total: primeira tentativa + uma repeticao.
+
+    -- TREINO INTELIGENTE
+    DEATH_GRIND = true,                -- ON: entra a partir de 1/20 do requisito BT. OFF: espera zona segura.
+    FATOR_BT_SEGURO_CHAIN = 4.0,       -- Valor conservador para ficar treinando sem morrer repetidamente.
+    FATOR_BT_SEGURO_NORMAL = 4.0,      -- Referencia conservadora sem Chain.
+    PRIORIDADE_QUEST = "AUTO",        -- AUTO, BT, FS, PSY, MS ou JF.
+    TREINAR_BT_PSY_JUNTOS = true,      -- Quando ambas as quests existem, medita na area BT.
+
+    -- ESTADOS INICIAIS (depois, o HUD e o arquivo JSON controlam isso)
+    AUTO_RESPAWN = false,
+    AUTO_EQUIP = false,
+    AUTO_EQUIP_CHAIN = false,
+    AUTO_AREA_BT = false,
+    AUTO_AREA_FS = false,
+    AUTO_AREA_PSY = false,
+    AUTO_QUEST = false,
+    AUTO_CLAIM_QUESTS = false,
+    AUTO_INVISIBLE = true,
+    ANTI_AFK = true,
+    DEBLOAT = true,
+    MODO_PRETO_DEBLOAT = false, -- Ativa tela preta + debloat visual maximo.
+    AUTO_HUNT = false,
+    AUTO_DUMBBELL = false,
+    HUNT_SMART_PULL = false,
+    HUNT_DANO_TESTE = true,
+}
+
+--// CONFIGURACAO INTERNA - NAO PRECISA EDITAR
+--// As configuracoes tecnicas ficam separadas para evitar uma lista enorme.
+RYU_STATE.CONFIG = {
+    RESPAWN_DELAY = RYU_STATE.AJUSTES.TEMPO_RESPAWN,
+    POSITION_INTERVAL = RYU_STATE.AJUSTES.INTERVALO_SALVAR_POSICAO,
+    ANTI_AFK_INTERVAL = RYU_STATE.AJUSTES.INTERVALO_ANTI_AFK,
+    DEBLOAT_BATCH_SIZE = RYU_STATE.AJUSTES.TAMANHO_LOTE_DEBLOAT,
+    DEBLOAT_BATCH_PAUSE = RYU_STATE.AJUSTES.PAUSA_LOTE_DEBLOAT,
+    WORLD_SCAN_BATCH_SIZE = 500,
+    AUTO_INVISIBLE_DELAY = RYU_STATE.AJUSTES.ATRASO_INVISIBILIDADE,
+    DASHBOARD_REFRESH_INTERVAL = 5.0,
+    UI_ANIMATION_INTERVAL = 0.20,
+
+    CHAIN_MENU_KEYCODE = 0x35,
+    CHAIN_TOOL_TIP = "Tips: Equip and Train at the BT Area!",
+    DUMBBELL_TOOL_TIP = "Tips: Equip and Train Fist Strength!",
+    DUMBBELL_MENU_KEYCODE = 0x36,
+    DUMBBELL_MENU_OPEN_DELAY = 0.9,
+    DUMBBELL_MENU_TIMEOUT = 2.5,
+    CHAIN_AFTER_RETURN_DELAY = RYU_STATE.AJUSTES.ESPERA_APOS_RETORNO,
+    CHAIN_MENU_OPEN_DELAY = RYU_STATE.AJUSTES.ESPERA_MENU_CHAIN,
+    CHAIN_MENU_TIMEOUT = 2.0,
+    CHAIN_KEY_HOLD_DELAY = 0.12,
+    CHAIN_MENU_OPEN_ATTEMPTS = 2,
+    CHAIN_MENU_RETRY_KEY_DELAY = 0.65,
+    CHAIN_MENU_POLL_INTERVAL = 0.15,
+    CHAIN_MENU_RENDER_GRACE = 2.0,
+    CHAIN_KEY_EVENT_VERIFY_TIMEOUT = 0.45,
+    CHAIN_VERIFY_DELAY = RYU_STATE.AJUSTES.ESPERA_CONFIRMAR_CHAIN,
+    CHAIN_RETRY_DELAY = RYU_STATE.AJUSTES.ESPERA_NOVA_TENTATIVA,
+    CHAIN_MAX_ATTEMPTS = RYU_STATE.AJUSTES.TENTATIVAS_CHAIN,
+    CHAIN_TOOL_EQUIP_TIMEOUT = 3.0,
+    CHAIN_AUTO_RETRY_INTERVAL = 8.0,
+
+    WEIGHT_MENU_KEYCODE = 0x34,
+    WEIGHT_MENU_OPEN_DELAY = 0.9,
+    WEIGHT_MENU_TIMEOUT = 2.0,
+    WEIGHT_ACTION_HOLD = 0.35,
+    AUTO_AREA_SCAN_INTERVAL = 2.0,
+    QUEST_SCAN_INTERVAL = 3.5,
+    AUTO_CLAIM_SCAN_INTERVAL = 15.0,
+    HUNT_SCAN_INTERVAL = 1.5,
+    HUNT_ATTACK_INTERVAL = 0.80,
+    DUMBBELL_TRAIN_INTERVAL = 1.05,
+    HUNT_RESPAWN_WAIT = 2.0,
+    HUNT_DAMAGE_TEST_FAST = 3.0,
+    HUNT_DAMAGE_TEST_FULL = 5.0,
+    HUNT_DAMAGE_THRESHOLD_FAST = 0.30,
+    HUNT_DAMAGE_THRESHOLD_FULL = 0.50,
+    HUNT_RECOVERY_MULTIPLIER = 1.50,
+    HUNT_LOW_HP_PERCENT = 0.40,
+    HUNT_PULL_INTERVAL = 1.25,
+    QUEST_SATH_COOLDOWN = 10.0,
+    QUEST_TRAIN_ACTION_INTERVAL = 1.25,
+    QUEST_MENU_TRANSITION_DELAY = 0.55,
+    QUEST_CLAIM_CLICK_DELAY = 0.45,
+    QUEST_CLAIM_BUTTON_COOLDOWN = 6.0,
+    QUEST_KEY_HOLD_DELAY = 0.06,
+    QUEST_DIALOG_START_DELAY = 0.60,
+    QUEST_DIALOG_STEP_DELAY = 0.65,
+    QUEST_DIALOG_MOVE_DELAY = 0.45,
+    QUEST_JUMP_INTERVAL = 0.28,
+    TOOL_EQUIP_SETTLE_DELAY = 0.20,
+    TOOL_EQUIP_RETRY_INTERVAL = 0.25,
+    AUTO_INVISIBLE_KEY_HOLD = 0.08,
+    HUNT_APPROACH_INTERVAL = 1.0,
+    HUNT_APPROACH_DISTANCE = 150, -- Initial ranged stand-off; health loss pushes it farther away.
+    HUNT_MIN_SAFE_DISTANCE = 110, -- Only approached gradually when attacks are not landing.
+    HUNT_MAX_SAFE_DISTANCE = 320,
+    BT_DEATH_GRIND_FACTOR = 0.05,
+    BT_SAFE_CHAIN_FACTOR = RYU_STATE.AJUSTES.FATOR_BT_SEGURO_CHAIN,
+    BT_SAFE_NORMAL_FACTOR = RYU_STATE.AJUSTES.FATOR_BT_SEGURO_NORMAL,
+    DEATH_GRIND = RYU_STATE.AJUSTES.DEATH_GRIND,
+    QUEST_PRIORITY = RYU_STATE.AJUSTES.PRIORIDADE_QUEST,
+    QUEST_COMBINE_BT_PSY = RYU_STATE.AJUSTES.TREINAR_BT_PSY_JUNTOS,
+
+    AUTO_QUEST = RYU_STATE.AJUSTES.AUTO_QUEST,
+    AUTO_CLAIM_QUESTS = RYU_STATE.AJUSTES.AUTO_CLAIM_QUESTS,
+    AUTO_HUNT = RYU_STATE.AJUSTES.AUTO_HUNT,
+    AUTO_DUMBBELL = RYU_STATE.AJUSTES.AUTO_DUMBBELL,
+    HUNT_SMART_PULL = RYU_STATE.AJUSTES.HUNT_SMART_PULL,
+    HUNT_DAMAGE_TEST = RYU_STATE.AJUSTES.HUNT_DANO_TESTE,
+    HUNT_SELECTED_TIER = 5,
+    AUTO_RESPAWN = RYU_STATE.AJUSTES.AUTO_RESPAWN,
+    AUTO_EQUIP = RYU_STATE.AJUSTES.AUTO_EQUIP,
+    AUTO_EQUIP_CHAIN = RYU_STATE.AJUSTES.AUTO_EQUIP_CHAIN,
+    SELECTED_CHAIN = RYU_STATE.AJUSTES.CHAIN_ESCOLHIDA,
+    AUTO_AREA_BT = RYU_STATE.AJUSTES.AUTO_AREA_BT,
+    AUTO_AREA_FS = RYU_STATE.AJUSTES.AUTO_AREA_FS,
+    AUTO_AREA_PSY = RYU_STATE.AJUSTES.AUTO_AREA_PSY,
+    AUTO_INVISIBLE = RYU_STATE.AJUSTES.AUTO_INVISIBLE,
+    ANTI_AFK = RYU_STATE.AJUSTES.ANTI_AFK,
+    DEBLOAT = RYU_STATE.AJUSTES.DEBLOAT,
+    BLACKOUT_DEBLOAT = RYU_STATE.AJUSTES.MODO_PRETO_DEBLOAT,
+
+    WINDOW_WIDTH = 840,
+    WINDOW_HEIGHT = 570,
+}
+
+--// =====================================================================
+--// EXECUTOR API RESOLUTION
+--// =====================================================================
+
+local function getExecutorFunction(name)
+    local fn = nil
+
+    if type(getgenv) == "function" then
+        pcall(function()
+            local env = getgenv()
+            if type(env) == "table" then
+                fn = env[name]
+            end
+        end)
+    end
+
+    if type(fn) ~= "function" then
+        pcall(function()
+            fn = _G[name]
+        end)
+    end
+
+    if type(fn) ~= "function" then
+        pcall(function()
+            fn = getfenv()[name]
+        end)
+    end
+
+    return type(fn) == "function" and fn or nil
+end
+
+RYU_STATE.readFile = getExecutorFunction("readfile")
+RYU_STATE.writeFile = getExecutorFunction("writefile")
+RYU_STATE.isFile = getExecutorFunction("isfile")
+RYU_STATE.mouseMoveRel = getExecutorFunction("mousemoverel")
+RYU_STATE.isRbxActive = getExecutorFunction("isrbxactive")
+RYU_STATE.keyPress = getExecutorFunction("keypress")
+local keyRelease = getExecutorFunction("keyrelease")
+RYU_STATE.keyClick = getExecutorFunction("keyclick")
+RYU_STATE.fireSignal = getExecutorFunction("firesignal")
+RYU_STATE.getConnections = getExecutorFunction("getconnections")
+RYU_STATE.mouseMoveAbs = getExecutorFunction("mousemoveabs")
+RYU_STATE.hookMetamethod = getExecutorFunction("hookmetamethod")
+RYU_STATE.newCClosure = getExecutorFunction("newcclosure")
+RYU_STATE.checkCaller = getExecutorFunction("checkcaller")
+RYU_STATE.getNamecallMethod = getExecutorFunction("getnamecallmethod")
+local mouse1Click = getExecutorFunction("mouse1click")
+RYU_STATE.fireProximityPrompt = getExecutorFunction("fireproximityprompt")
+RYU_STATE.fireClickDetector = getExecutorFunction("fireclickdetector")
+
+--// =====================================================================
+--// PERSISTENT SETTINGS
+--// Stored in Real's executor workspace; survives re-execution/rejoin.
+--// =====================================================================
+
+RYU_STATE.SETTINGS_FILE = "RYU_Performance_Hub_Settings.json"
+RYU_STATE.SETTINGS_VERSION = 17
+RYU_STATE.settingsSaveAvailable = type(RYU_STATE.readFile) == "function"
+    and type(RYU_STATE.writeFile) == "function"
+
+local function loadSettings()
+    if not RYU_STATE.settingsSaveAvailable then
+        warn("[RYU] Real readfile/writefile APIs unavailable; using defaults.")
+        return nil
+    end
+
+    if type(RYU_STATE.isFile) == "function" then
+        local ok, exists = pcall(RYU_STATE.isFile, RYU_STATE.SETTINGS_FILE)
+        if not ok or not exists then
+            return nil
+        end
+    end
+
+    local okRead, content = pcall(RYU_STATE.readFile, RYU_STATE.SETTINGS_FILE)
+    if not okRead or type(content) ~= "string" or content == "" then
+        return nil
+    end
+
+    local okDecode, data = pcall(function()
+        return RYU_STATE.HttpService:JSONDecode(content)
+    end)
+
+    if not okDecode or type(data) ~= "table" then
+        warn("[RYU] Settings file is invalid; using defaults.")
+        return nil
+    end
+
+    -- Version 1 settings remain compatible; the new Chain toggle defaults OFF.
+    if type(data.Version) ~= "number" or data.Version < 1 or data.Version > RYU_STATE.SETTINGS_VERSION then
+        return nil
+    end
+
+    return data
+end
+
+RYU_STATE.savedSettings = loadSettings()
+
+if RYU_STATE.savedSettings then
+    if type(RYU_STATE.savedSettings.AutoQuest) == "boolean" then
+        RYU_STATE.CONFIG.AUTO_QUEST = RYU_STATE.savedSettings.AutoQuest
+    end
+    if type(RYU_STATE.savedSettings.MainQuestLastClaimedTier) == "number" then
+        RYU_STATE.CONFIG.MAIN_QUEST_LAST_CLAIMED_TIER = math.clamp(math.floor(RYU_STATE.savedSettings.MainQuestLastClaimedTier), 0, 30)
+    end
+    if type(RYU_STATE.savedSettings.AutoClaimQuests) == "boolean" then
+        RYU_STATE.CONFIG.AUTO_CLAIM_QUESTS = RYU_STATE.savedSettings.AutoClaimQuests
+    end
+    if type(RYU_STATE.savedSettings.AutoRespawn) == "boolean" then
+        RYU_STATE.CONFIG.AUTO_RESPAWN = RYU_STATE.savedSettings.AutoRespawn
+    end
+    if type(RYU_STATE.savedSettings.AutoEquip) == "boolean" then
+        RYU_STATE.CONFIG.AUTO_EQUIP = RYU_STATE.savedSettings.AutoEquip
+    end
+    if type(RYU_STATE.savedSettings.AutoEquipChain) == "boolean" then
+        RYU_STATE.CONFIG.AUTO_EQUIP_CHAIN = RYU_STATE.savedSettings.AutoEquipChain
+    end
+    if type(RYU_STATE.savedSettings.SelectedChain) == "number"
+        and RYU_STATE.savedSettings.SelectedChain >= 1
+        and RYU_STATE.savedSettings.SelectedChain <= 4
+        and RYU_STATE.savedSettings.SelectedChain % 1 == 0 then
+        RYU_STATE.CONFIG.SELECTED_CHAIN = RYU_STATE.savedSettings.SelectedChain
+    end
+    if type(RYU_STATE.savedSettings.AutoAreaBT) == "boolean" then
+        RYU_STATE.CONFIG.AUTO_AREA_BT = RYU_STATE.savedSettings.AutoAreaBT
+    end
+    if type(RYU_STATE.savedSettings.AutoAreaPsy) == "boolean" then
+        RYU_STATE.CONFIG.AUTO_AREA_PSY = RYU_STATE.savedSettings.AutoAreaPsy
+    end
+    if type(RYU_STATE.savedSettings.AutoAreaFS) == "boolean" then
+        RYU_STATE.CONFIG.AUTO_AREA_FS = RYU_STATE.savedSettings.AutoAreaFS
+    end
+    if type(RYU_STATE.savedSettings.AutoInvisible) == "boolean" then
+        RYU_STATE.CONFIG.AUTO_INVISIBLE = RYU_STATE.savedSettings.AutoInvisible
+    end
+    if type(RYU_STATE.savedSettings.AntiAfk) == "boolean" then
+        RYU_STATE.CONFIG.ANTI_AFK = RYU_STATE.savedSettings.AntiAfk
+    end
+    if type(RYU_STATE.savedSettings.AntiAfkInterval) == "number" then
+        RYU_STATE.CONFIG.ANTI_AFK_INTERVAL = math.clamp(RYU_STATE.savedSettings.AntiAfkInterval, 30, 45)
+    end
+    if type(RYU_STATE.savedSettings.Debloat) == "boolean" then
+        RYU_STATE.CONFIG.DEBLOAT = RYU_STATE.savedSettings.Debloat
+    end
+    if type(RYU_STATE.savedSettings.BlackoutDebloat) == "boolean" then
+        RYU_STATE.CONFIG.BLACKOUT_DEBLOAT = RYU_STATE.savedSettings.BlackoutDebloat
+    end
+    if type(RYU_STATE.savedSettings.DeathGrind) == "boolean" then
+        RYU_STATE.CONFIG.DEATH_GRIND = RYU_STATE.savedSettings.DeathGrind
+    end
+    if type(RYU_STATE.savedSettings.QuestPriority) == "string"
+        and (RYU_STATE.savedSettings.QuestPriority == "AUTO" or RYU_STATE.savedSettings.QuestPriority == "BT"
+            or RYU_STATE.savedSettings.QuestPriority == "FS" or RYU_STATE.savedSettings.QuestPriority == "PSY"
+            or RYU_STATE.savedSettings.QuestPriority == "MS" or RYU_STATE.savedSettings.QuestPriority == "JF") then
+        RYU_STATE.CONFIG.QUEST_PRIORITY = RYU_STATE.savedSettings.QuestPriority
+    end
+    if type(RYU_STATE.savedSettings.QuestCombineBtPsy) == "boolean" then
+        RYU_STATE.CONFIG.QUEST_COMBINE_BT_PSY = RYU_STATE.savedSettings.QuestCombineBtPsy
+    end
+    if type(RYU_STATE.savedSettings.AutoHunt) == "boolean" then
+        RYU_STATE.CONFIG.AUTO_HUNT = RYU_STATE.savedSettings.AutoHunt
+    end
+    if type(RYU_STATE.savedSettings.AutoDumbbell) == "boolean" then
+        RYU_STATE.CONFIG.AUTO_DUMBBELL = RYU_STATE.savedSettings.AutoDumbbell
+    end
+    if type(RYU_STATE.savedSettings.HuntSmartPull) == "boolean" then
+        RYU_STATE.CONFIG.HUNT_SMART_PULL = RYU_STATE.savedSettings.HuntSmartPull
+    end
+    if type(RYU_STATE.savedSettings.HuntDamageTest) == "boolean" then
+        RYU_STATE.CONFIG.HUNT_DAMAGE_TEST = RYU_STATE.savedSettings.HuntDamageTest
+    end
+    if type(RYU_STATE.savedSettings.HuntTier) == "number" then
+        local restoredTier = math.clamp(math.floor(RYU_STATE.savedSettings.HuntTier), 4, 10)
+        RYU_STATE.CONFIG.HUNT_SELECTED_TIER = restoredTier < 5 and 5 or restoredTier
+    end
+    local savedDelayMap = {
+        RespawnDelay = {"RESPAWN_DELAY", 0.5, 60},
+        PositionInterval = {"POSITION_INTERVAL", 0.15, 10},
+        ChainAfterReturnDelay = {"CHAIN_AFTER_RETURN_DELAY", 0, 20},
+        ChainMenuOpenDelay = {"CHAIN_MENU_OPEN_DELAY", 0.1, 10},
+        ChainVerifyDelay = {"CHAIN_VERIFY_DELAY", 0.1, 10},
+        ChainRetryDelay = {"CHAIN_RETRY_DELAY", 0.1, 20},
+        AutoInvisibleDelay = {"AUTO_INVISIBLE_DELAY", 0.1, 30},
+        QuestScanInterval = {"QUEST_SCAN_INTERVAL", 1, 30},
+        QuestActionInterval = {"QUEST_TRAIN_ACTION_INTERVAL", 0.2, 10},
+        AreaScanInterval = {"AUTO_AREA_SCAN_INTERVAL", 0.25, 15},
+        ClaimScanInterval = {"AUTO_CLAIM_SCAN_INTERVAL", 5, 120},
+        HuntScanInterval = {"HUNT_SCAN_INTERVAL", 0.5, 15},
+        HuntAttackInterval = {"HUNT_ATTACK_INTERVAL", 0.25, 3},
+        DumbbellTrainInterval = {"DUMBBELL_TRAIN_INTERVAL", 1.0, 1.5},
+        HuntRespawnWait = {"HUNT_RESPAWN_WAIT", 1, 300},
+        DebloatBatchPause = {"DEBLOAT_BATCH_PAUSE", 0.005, 0.5},
+        DashboardRefreshInterval = {"DASHBOARD_REFRESH_INTERVAL", 1, 30},
+        ChainMenuTimeout = {"CHAIN_MENU_TIMEOUT", 0.5, 15},
+        ChainKeyHoldDelay = {"CHAIN_KEY_HOLD_DELAY", 0.04, 1},
+        ChainMenuRetryKeyDelay = {"CHAIN_MENU_RETRY_KEY_DELAY", 0.1, 5},
+        ChainMenuPollInterval = {"CHAIN_MENU_POLL_INTERVAL", 0.05, 1},
+        ChainMenuRenderGrace = {"CHAIN_MENU_RENDER_GRACE", 0.2, 10},
+        ChainKeyEventVerifyTimeout = {"CHAIN_KEY_EVENT_VERIFY_TIMEOUT", 0.05, 3},
+        ChainToolEquipTimeout = {"CHAIN_TOOL_EQUIP_TIMEOUT", 0.5, 15},
+        ChainAutoRetryInterval = {"CHAIN_AUTO_RETRY_INTERVAL", 1, 60},
+        WeightMenuOpenDelay = {"WEIGHT_MENU_OPEN_DELAY", 0.1, 10},
+        WeightMenuTimeout = {"WEIGHT_MENU_TIMEOUT", 0.5, 15},
+        WeightActionHold = {"WEIGHT_ACTION_HOLD", 0.05, 2},
+        QuestSathCooldown = {"QUEST_SATH_COOLDOWN", 1, 60},
+        QuestMenuTransitionDelay = {"QUEST_MENU_TRANSITION_DELAY", 0.1, 5},
+        QuestClaimClickDelay = {"QUEST_CLAIM_CLICK_DELAY", 0.1, 5},
+        QuestClaimButtonCooldown = {"QUEST_CLAIM_BUTTON_COOLDOWN", 1, 60},
+        QuestKeyHoldDelay = {"QUEST_KEY_HOLD_DELAY", 0.02, 0.5},
+        QuestDialogStartDelay = {"QUEST_DIALOG_START_DELAY", 0.1, 5},
+        QuestDialogStepDelay = {"QUEST_DIALOG_STEP_DELAY", 0.1, 5},
+        QuestDialogMoveDelay = {"QUEST_DIALOG_MOVE_DELAY", 0.1, 5},
+        QuestJumpInterval = {"QUEST_JUMP_INTERVAL", 0.05, 2},
+        ToolEquipSettleDelay = {"TOOL_EQUIP_SETTLE_DELAY", 0.05, 3},
+        ToolEquipRetryInterval = {"TOOL_EQUIP_RETRY_INTERVAL", 0.05, 3},
+        AutoInvisibleKeyHold = {"AUTO_INVISIBLE_KEY_HOLD", 0.03, 0.5},
+        AntiAfkInterval = {"ANTI_AFK_INTERVAL", 30, 45},
+        HuntDamageTestFast = {"HUNT_DAMAGE_TEST_FAST", 0.5, 15},
+        HuntDamageTestFull = {"HUNT_DAMAGE_TEST_FULL", 1, 30},
+        HuntPullInterval = {"HUNT_PULL_INTERVAL", 0.25, 10},
+        HuntApproachInterval = {"HUNT_APPROACH_INTERVAL", 0.25, 10},
+    }
+    for savedKey, mapping in pairs(savedDelayMap) do
+        local value = RYU_STATE.savedSettings[savedKey]
+        if type(value) == "number" then
+            RYU_STATE.CONFIG[mapping[1]] = math.clamp(value, mapping[2], mapping[3])
+        end
+    end
+end
+
+-- Performance floor for older persisted configurations.
+RYU_STATE.CONFIG.AUTO_AREA_SCAN_INTERVAL = math.max(2.0, RYU_STATE.CONFIG.AUTO_AREA_SCAN_INTERVAL or 2.0)
+RYU_STATE.CONFIG.DEBLOAT_BATCH_SIZE = math.min(80, math.max(40, RYU_STATE.CONFIG.DEBLOAT_BATCH_SIZE or 80))
+RYU_STATE.CONFIG.DEBLOAT_BATCH_PAUSE = math.max(0.05, RYU_STATE.CONFIG.DEBLOAT_BATCH_PAUSE or 0.05)
+
+--// =====================================================================
+--// EXECUTION CLEANUP
+--// =====================================================================
+
+RYU_STATE.environment = _G
+pcall(function()
+    if type(getgenv) == "function" then
+        local env = getgenv()
+        if type(env) == "table" then
+            RYU_STATE.environment = env
+        end
+    end
+end)
+
+RYU_STATE.CLEANUP_KEY = "RYU_Performance_Hub_Cleanup"
+
+if type(RYU_STATE.environment[RYU_STATE.CLEANUP_KEY]) == "function" then
+    pcall(RYU_STATE.environment[RYU_STATE.CLEANUP_KEY])
+end
+
+RYU_STATE.connections = {}
+RYU_STATE.characterConnections = {}
+RYU_STATE.debloatConnections = {}
+RYU_STATE.deathConnection = nil
+RYU_STATE.antiAfkConnection = nil
+RYU_STATE.cleaned = false
+RYU_STATE.gui = nil
+RYU_STATE.blackoutGui = nil
+RYU_STATE.blackoutFrame = nil
+RYU_STATE.blackoutLogo = nil
+RYU_STATE.renderDisabledByRyu = false
+RYU_STATE.originalVisualProperties = setmetatable({}, {__mode = "k"})
+RYU_STATE.QUEST_WEIGHT = {lastName = nil, menuBusy = false, motionKey = nil}
+
+local function keepConnection(connection, list)
+    table.insert(list or RYU_STATE.connections, connection)
+    return connection
+end
+
+-- Observe whether Roblox itself received the synthesized 5 key event.
+-- This is separate from pcall success: an executor API call can succeed
+-- without the game actually processing the key during a frame hitch.
+RYU_STATE.chainFiveInputSerial = 0
+keepConnection(RYU_STATE.UserInputService.InputBegan:Connect(function(input)
+    if input.KeyCode == Enum.KeyCode.Five then
+        RYU_STATE.chainFiveInputSerial += 1
+    end
+end))
+
+local function disconnectList(list)
+    for _, connection in ipairs(list) do
+        pcall(function()
+            connection:Disconnect()
+        end)
+    end
+    table.clear(list)
+end
+
+local function disconnectCharacterConnections()
+    disconnectList(RYU_STATE.characterConnections)
+
+    if RYU_STATE.deathConnection then
+        pcall(function()
+            RYU_STATE.deathConnection:Disconnect()
+        end)
+        RYU_STATE.deathConnection = nil
+    end
+end
+
+local function restoreOriginalVisualProperties()
+    local restored = 0
+
+    for instance, properties in pairs(RYU_STATE.originalVisualProperties) do
+        if instance then
+            for property, originalValue in pairs(properties) do
+                pcall(function()
+                    instance[property] = originalValue
+                end)
+            end
+        end
+
+        restored += 1
+        if restored % 200 == 0 then
+            task.wait()
+        end
+    end
+
+    RYU_STATE.originalVisualProperties = setmetatable({}, {__mode = "k"})
+end
+
+local function restore3DRendering()
+    if not RYU_STATE.renderDisabledByRyu then
+        return
+    end
+
+    local ok, err = pcall(function()
+        RYU_STATE.RunService:Set3dRenderingEnabled(true)
+    end)
+
+    if ok then
+        RYU_STATE.renderDisabledByRyu = false
+        print("[RYU] 3D rendering restored.")
+    else
+        warn("[RYU] Could not restore 3D rendering:", err)
+    end
+end
+
+local function cleanup()
+    if RYU_STATE.cleaned then return end
+    RYU_STATE.cleaned = true
+    if RYU_STATE.antiAfkMetrics then
+        RYU_STATE.antiAfkMetrics.watchdogSerial += 1
+    end
+
+    if RYU_STATE.bubbleDragRenderConnection then
+        pcall(function() RYU_STATE.bubbleDragRenderConnection:Disconnect() end)
+        RYU_STATE.bubbleDragRenderConnection = nil
+    end
+
+    restore3DRendering()
+    restoreOriginalVisualProperties()
+    if RYU_STATE.HUNT and RYU_STATE.HUNT.RestoreMouseBehavior then
+        pcall(RYU_STATE.HUNT.RestoreMouseBehavior)
+    end
+
+    if RYU_STATE.QUEST_WEIGHT.releaseMotion then
+        pcall(RYU_STATE.QUEST_WEIGHT.releaseMotion)
+    end
+
+    disconnectCharacterConnections()
+    disconnectList(RYU_STATE.debloatConnections)
+    table.clear(RYU_STATE.debloatQueue)
+    RYU_STATE.debloatQueueHead = 1
+    RYU_STATE.debloatQueueTail = 0
+    RYU_STATE.debloatQueued = setmetatable({}, {__mode = "k"})
+    disconnectList(RYU_STATE.connections)
+
+    if RYU_STATE.antiAfkConnection then
+        pcall(function()
+            RYU_STATE.antiAfkConnection:Disconnect()
+        end)
+        RYU_STATE.antiAfkConnection = nil
+    end
+
+    if RYU_STATE.blackoutGui and RYU_STATE.blackoutGui.Parent then
+        RYU_STATE.blackoutGui:Destroy()
+    end
+
+    if RYU_STATE.gui and RYU_STATE.gui.Parent then
+        RYU_STATE.gui:Destroy()
+    end
+
+    if RYU_STATE.environment[RYU_STATE.CLEANUP_KEY] then
+        RYU_STATE.environment[RYU_STATE.CLEANUP_KEY] = nil
+    end
+end
+
+RYU_STATE.environment[RYU_STATE.CLEANUP_KEY] = cleanup
+
+--// =====================================================================
+--// STATE
+--// =====================================================================
+
+RYU_STATE.enabled = RYU_STATE.CONFIG.AUTO_RESPAWN
+RYU_STATE.autoEquipEnabled = RYU_STATE.CONFIG.AUTO_EQUIP
+RYU_STATE.autoEquipChainEnabled = RYU_STATE.CONFIG.AUTO_EQUIP_CHAIN
+RYU_STATE.selectedChainLevel = RYU_STATE.CONFIG.SELECTED_CHAIN
+RYU_STATE.autoAreaBTEnabled = RYU_STATE.CONFIG.AUTO_AREA_BT
+RYU_STATE.autoAreaFSEnabled = RYU_STATE.CONFIG.AUTO_AREA_FS
+RYU_STATE.autoAreaPsyEnabled = RYU_STATE.CONFIG.AUTO_AREA_PSY
+RYU_STATE.autoQuestEnabled = RYU_STATE.CONFIG.AUTO_QUEST
+RYU_STATE.autoClaimQuestsEnabled = RYU_STATE.CONFIG.AUTO_CLAIM_QUESTS
+RYU_STATE.autoHuntEnabled = RYU_STATE.CONFIG.AUTO_HUNT
+RYU_STATE.autoDumbbellEnabled = RYU_STATE.CONFIG.AUTO_DUMBBELL
+RYU_STATE.huntSmartPullEnabled = RYU_STATE.CONFIG.HUNT_SMART_PULL
+RYU_STATE.huntDamageTestEnabled = RYU_STATE.CONFIG.HUNT_DAMAGE_TEST
+-- Only one destination can be active at a time; the character cannot train in two areas simultaneously.
+if RYU_STATE.autoAreaFSEnabled then
+    RYU_STATE.autoAreaBTEnabled = false
+    RYU_STATE.autoAreaPsyEnabled = false
+elseif RYU_STATE.autoAreaBTEnabled then
+    RYU_STATE.autoAreaPsyEnabled = false
+end
+RYU_STATE.autoInvisibleEnabled = RYU_STATE.CONFIG.AUTO_INVISIBLE
+RYU_STATE.antiAfkEnabled = RYU_STATE.CONFIG.ANTI_AFK
+RYU_STATE.debloatEnabled = RYU_STATE.CONFIG.DEBLOAT
+RYU_STATE.blackoutDebloatEnabled = RYU_STATE.CONFIG.BLACKOUT_DEBLOAT
+RYU_STATE.SMART_TRAINING = {
+    DeathGrindEnabled = RYU_STATE.CONFIG.DEATH_GRIND,
+    QuestPriorityMode = RYU_STATE.CONFIG.QUEST_PRIORITY,
+    QuestCombineBtPsyEnabled = RYU_STATE.CONFIG.QUEST_COMBINE_BT_PSY,
+}
+
+RYU_STATE.AUTOMATION_MANAGER = {
+    AreaTeleportBusy = false,
+    ChainEquipScheduled = false,
+    LastChainAutoAttemptAt = 0,
+    ChainAutoEquippedLevel = nil,
+    LastBTAreaMode = nil,
+    QuestActionAllowsArea = false,
+    HuntBusy = false,
+    HuntWaiting = false,
+}
+
+RYU_STATE.lastAliveCFrame = nil
+RYU_STATE.lastEquippedToolName = nil
+RYU_STATE.pendingReturn = nil
+RYU_STATE.invisibleCharacterDone = nil
+RYU_STATE.invisibleScheduleSerial = 0
+RYU_STATE.antiAfkBusy = false
+RYU_STATE.chainEquipScheduleSerial = 0
+RYU_STATE.chainEquipBusy = false
+RYU_STATE.chainSelectionReady = true -- Until the selected Chain is unlocked, use normal BT areas.
+RYU_STATE.lastNavigatedBTIndex = 0
+RYU_STATE.lastNavigatedFSIndex = 0
+RYU_STATE.lastNavigatedPsyIndex = 0
+RYU_STATE.areaAnchorRetryAt = {}
+RYU_STATE.areaAnchorCache = {}
+RYU_STATE.lastFSPositionCorrectionAt = 0
+RYU_STATE.lastAreaDiagnosticAt = {}
+RYU_STATE.questActionBusy = false
+RYU_STATE.questInteractionBusy = false
+RYU_STATE.autoClaimBusy = false
+RYU_STATE.lastQuestActionAt = 0
+RYU_STATE.lastSathInteractionAt = 0
+RYU_STATE.lastQuestMenuOpenAt = 0
+RYU_STATE.lastQuestDiagnosticAt = 0
+RYU_STATE.lastSathObjectiveSignature = nil
+RYU_STATE.cachedSathModel = nil
+RYU_STATE.questTrainingAnchorName = nil
+RYU_STATE.lastQuestAnchorCorrectionAt = 0
+RYU_STATE.questDialogAdvanceSerial = 0
+RYU_STATE.claimedButtonTimes = setmetatable({}, {__mode = "k"})
+RYU_STATE.questSavedAreaBT = RYU_STATE.autoAreaBTEnabled
+RYU_STATE.questSavedAreaFS = RYU_STATE.autoAreaFSEnabled
+RYU_STATE.questSavedAreaPsy = RYU_STATE.autoAreaPsyEnabled
+RYU_STATE.MAIN_QUEST = {
+    LastClaimedTier = math.clamp(math.floor(RYU_STATE.CONFIG.MAIN_QUEST_LAST_CLAIMED_TIER or 0), 0, 30),
+    ActiveTier = nil,
+    TierHint = nil,
+    LastTierInferenceAt = 0,
+}
+RYU_STATE.HUNT_TIER_OPTIONS = {
+    [4] = {Name = "SCARFACE", Area = "Storm Island", InternalIndex = 4, AreaKey = "stormisland"},
+    [5] = {Name = "THE BOLT", Area = "Old Runic", InternalIndex = 5, AreaKey = "oldrunic"},
+    [6] = {Name = "PRIMAL", Area = "Sky Hideout", InternalIndex = 6, AreaKey = "skyhideout"},
+    [7] = {Name = "ROGUE", Area = "Fire and Ice", InternalIndex = 7, AreaKey = "fireandice"},
+    [8] = {Name = "SLAYER", Area = "Fire and Ice", InternalIndex = 8, AreaKey = "fireandice"},
+    [9] = {Name = "CHAMPION", Area = "Volcano", InternalIndex = 10, AreaKey = "volcano"},
+    [10] = {Name = "OVERLORD", Area = "Volcano", InternalIndex = 11, AreaKey = "volcano"},
+}
+
+RYU_STATE.huntDamageTestEnabled = false
+RYU_STATE.huntSmartPullEnabled = false
+RYU_STATE.HUNT = {
+    Enabled = RYU_STATE.autoHuntEnabled,
+    SmartPull = false,
+    DamageTest = false,
+    Cache = {},
+    CacheSet = setmetatable({}, {__mode = "k"}),
+    CacheBuilt = false,
+    CacheBuilding = false,
+    TooTough = {},
+    Target = nil,
+    Tier = nil,
+    Test = nil,
+    NextScanAt = 0,
+    NextAttackAt = 0,
+    NextFSAttackAt = 0,
+    NextPullAt = 0,
+    NextMoveAt = 0,
+    NextFaceAt = 0,
+    SafeDistance = RYU_STATE.CONFIG.HUNT_APPROACH_DISTANCE,
+    LastPlayerHealth = nil,
+    OriginalMouseBehavior = nil,
+    MouseLockApplied = false,
+    WindowActive = true,
+    SilentAimEnabled = true,
+    SilentAimHookReady = false,
+    SilentAimIndexHookReady = false,
+    SilentAimNamecallHookReady = false,
+    SilentAimHookMode = "UNAVAILABLE",
+    SilentAimTarget = nil,
+    SilentAimInputWindowUntil = 0,
+    MouseObject = nil,
+    SelectedTier = math.clamp(math.floor(tonumber(RYU_STATE.CONFIG.HUNT_SELECTED_TIER) or 5), 4, 10),
+    NextRPressAt = 0,
+    RStationaryTier5 = false,
+    RFixedPosition = nil,
+    RFixedInitialized = false,
+    StationaryLastAimAt = 0,
+    StationaryLastCountAt = 0,
+    NextAreaTeleportAt = 0,
+    NextCacheRescanAt = 0,
+    CacheRescanBusy = false,
+    TierAreaAnchors = {},
+    TierAreaAnchorCheckedAt = {},
+    MaxTestTier = 4, -- Legacy Auto Quest combat fallback; Auto Hunt uses SelectedTier.
+    TargetValidated = false,
+    WaitUntil = 0,
+    FallbackTier = nil,
+    RechallengeTier = nil,
+    RechallengeFS = nil,
+    RechallengePP = nil,
+    Status = "IDLE",
+    QuestOwned = false,
+    QuestTier = nil,
+    DeathRecorded = false,
+    DiagnosticAt = 0,
+    CurrentTargetLabel = "Nenhum",
+    Remote = nil,
+}
+
+RYU_STATE.disabledEffects = 0
+RYU_STATE.disabledShadows = 0
+RYU_STATE.debloatQueue = {}
+RYU_STATE.debloatQueueHead = 1
+RYU_STATE.debloatQueueTail = 0
+RYU_STATE.debloatQueued = setmetatable({}, {__mode = "k"})
+RYU_STATE.debloatQueueRunning = false
+RYU_STATE.debloatScanRunning = false
+RYU_STATE.debloatRescanRequested = false
+RYU_STATE.persistenceStatus = RYU_STATE.settingsSaveAvailable and (RYU_STATE.savedSettings and "RESTORED" or "READY") or "UNAVAILABLE"
+
+--// CENTRAL AUTOMATION MANAGER
+--// Respawn/Chain/Sath/Quest Claim operations take precedence over area navigation.
+RYU_STATE.AUTOMATION_MANAGER.IsBlocked = function(operation)
+    if RYU_STATE.cleaned then return true end
+
+    if operation == "AREA" then
+        return RYU_STATE.pendingReturn ~= nil
+            or RYU_STATE.chainEquipBusy
+            or RYU_STATE.AUTOMATION_MANAGER.ChainEquipScheduled
+            or RYU_STATE.questInteractionBusy
+            or RYU_STATE.autoClaimBusy
+            or RYU_STATE.AUTOMATION_MANAGER.AreaTeleportBusy
+            or (RYU_STATE.AUTOMATION_MANAGER.HuntBusy and not RYU_STATE.AUTOMATION_MANAGER.HuntWaiting)
+            or (RYU_STATE.questActionBusy and not RYU_STATE.AUTOMATION_MANAGER.QuestActionAllowsArea)
+    elseif operation == "QUEST" then
+        return RYU_STATE.pendingReturn ~= nil
+            or RYU_STATE.chainEquipBusy
+            or RYU_STATE.AUTOMATION_MANAGER.ChainEquipScheduled
+            or RYU_STATE.questInteractionBusy
+            or RYU_STATE.autoClaimBusy
+            or RYU_STATE.AUTOMATION_MANAGER.AreaTeleportBusy
+            or (RYU_STATE.AUTOMATION_MANAGER.HuntBusy and not RYU_STATE.HUNT.QuestOwned)
+    elseif operation == "CLAIM" then
+        return RYU_STATE.pendingReturn ~= nil
+            or RYU_STATE.chainEquipBusy
+            or RYU_STATE.AUTOMATION_MANAGER.ChainEquipScheduled
+            or RYU_STATE.questActionBusy
+            or RYU_STATE.questInteractionBusy
+            or RYU_STATE.AUTOMATION_MANAGER.AreaTeleportBusy
+            or RYU_STATE.AUTOMATION_MANAGER.HuntBusy
+    elseif operation == "SATH" then
+        return RYU_STATE.pendingReturn ~= nil
+            or RYU_STATE.chainEquipBusy
+            or RYU_STATE.AUTOMATION_MANAGER.ChainEquipScheduled
+            or RYU_STATE.questActionBusy
+            or RYU_STATE.autoClaimBusy
+            or RYU_STATE.AUTOMATION_MANAGER.AreaTeleportBusy
+            or RYU_STATE.AUTOMATION_MANAGER.HuntBusy
+    elseif operation == "HUNT" then
+        return RYU_STATE.pendingReturn ~= nil
+            or RYU_STATE.chainEquipBusy
+            or RYU_STATE.AUTOMATION_MANAGER.ChainEquipScheduled
+            or RYU_STATE.questInteractionBusy
+            or RYU_STATE.autoClaimBusy
+            or RYU_STATE.AUTOMATION_MANAGER.AreaTeleportBusy
+            or (RYU_STATE.questActionBusy and not RYU_STATE.HUNT.QuestOwned)
+    end
+
+    return false
+end
+
+RYU_STATE.AUTOMATION_MANAGER.GetOwner = function()
+    if RYU_STATE.pendingReturn then return "RESPAWN" end
+    if RYU_STATE.chainEquipBusy or RYU_STATE.AUTOMATION_MANAGER.ChainEquipScheduled then return "CHAIN" end
+    if RYU_STATE.questInteractionBusy then return "SATH" end
+    if RYU_STATE.questActionBusy then return "QUEST" end
+    if RYU_STATE.autoClaimBusy then return "CLAIM" end
+    if RYU_STATE.AUTOMATION_MANAGER.HuntBusy then return "HUNT" end
+    if RYU_STATE.AUTOMATION_MANAGER.AreaTeleportBusy then return "AREA" end
+    if RYU_STATE.autoQuestEnabled or RYU_STATE.autoAreaBTEnabled or RYU_STATE.autoAreaFSEnabled or RYU_STATE.autoAreaPsyEnabled or RYU_STATE.autoClaimQuestsEnabled then
+        return "MONITORANDO"
+    end
+    return "IDLE"
+end
+--// =====================================================================
+--// SAVE SETTINGS
+--// =====================================================================
+
+local function saveSettings()
+    if not RYU_STATE.settingsSaveAvailable then
+        RYU_STATE.persistenceStatus = "UNAVAILABLE"
+        return false
+    end
+
+    local data = {
+        Version = RYU_STATE.SETTINGS_VERSION,
+        AutoQuest = RYU_STATE.autoQuestEnabled,
+        AutoClaimQuests = RYU_STATE.autoClaimQuestsEnabled,
+        AutoRespawn = RYU_STATE.enabled,
+        AutoEquip = RYU_STATE.autoEquipEnabled,
+        AutoEquipChain = RYU_STATE.autoEquipChainEnabled,
+        SelectedChain = RYU_STATE.selectedChainLevel,
+        AutoAreaBT = RYU_STATE.autoAreaBTEnabled,
+        AutoAreaFS = RYU_STATE.autoAreaFSEnabled,
+        AutoAreaPsy = RYU_STATE.autoAreaPsyEnabled,
+        MainQuestLastClaimedTier = RYU_STATE.MAIN_QUEST and RYU_STATE.MAIN_QUEST.LastClaimedTier or 0,
+        AutoInvisible = RYU_STATE.autoInvisibleEnabled,
+        AntiAfk = RYU_STATE.antiAfkEnabled,
+        AntiAfkInterval = RYU_STATE.CONFIG.ANTI_AFK_INTERVAL,
+        Debloat = RYU_STATE.debloatEnabled,
+        BlackoutDebloat = RYU_STATE.blackoutDebloatEnabled,
+        DeathGrind = RYU_STATE.SMART_TRAINING.DeathGrindEnabled,
+        QuestPriority = RYU_STATE.SMART_TRAINING.QuestPriorityMode,
+        QuestCombineBtPsy = RYU_STATE.SMART_TRAINING.QuestCombineBtPsyEnabled,
+        AutoHunt = RYU_STATE.autoHuntEnabled,
+        AutoDumbbell = RYU_STATE.autoDumbbellEnabled,
+        HuntSmartPull = RYU_STATE.huntSmartPullEnabled,
+        HuntDamageTest = false,
+        HuntTier = RYU_STATE.HUNT and RYU_STATE.HUNT.SelectedTier or 5,
+        RespawnDelay = RYU_STATE.CONFIG.RESPAWN_DELAY,
+        PositionInterval = RYU_STATE.CONFIG.POSITION_INTERVAL,
+        ChainAfterReturnDelay = RYU_STATE.CONFIG.CHAIN_AFTER_RETURN_DELAY,
+        ChainMenuOpenDelay = RYU_STATE.CONFIG.CHAIN_MENU_OPEN_DELAY,
+        ChainVerifyDelay = RYU_STATE.CONFIG.CHAIN_VERIFY_DELAY,
+        ChainRetryDelay = RYU_STATE.CONFIG.CHAIN_RETRY_DELAY,
+        AutoInvisibleDelay = RYU_STATE.CONFIG.AUTO_INVISIBLE_DELAY,
+        QuestScanInterval = RYU_STATE.CONFIG.QUEST_SCAN_INTERVAL,
+        QuestActionInterval = RYU_STATE.CONFIG.QUEST_TRAIN_ACTION_INTERVAL,
+        AreaScanInterval = RYU_STATE.CONFIG.AUTO_AREA_SCAN_INTERVAL,
+        ClaimScanInterval = RYU_STATE.CONFIG.AUTO_CLAIM_SCAN_INTERVAL,
+        HuntScanInterval = RYU_STATE.CONFIG.HUNT_SCAN_INTERVAL,
+        HuntAttackInterval = RYU_STATE.CONFIG.HUNT_ATTACK_INTERVAL,
+        DumbbellTrainInterval = RYU_STATE.CONFIG.DUMBBELL_TRAIN_INTERVAL,
+        HuntRespawnWait = RYU_STATE.CONFIG.HUNT_RESPAWN_WAIT,
+        DebloatBatchPause = RYU_STATE.CONFIG.DEBLOAT_BATCH_PAUSE,
+        DashboardRefreshInterval = RYU_STATE.CONFIG.DASHBOARD_REFRESH_INTERVAL,
+        ChainMenuTimeout = RYU_STATE.CONFIG.CHAIN_MENU_TIMEOUT,
+        ChainKeyHoldDelay = RYU_STATE.CONFIG.CHAIN_KEY_HOLD_DELAY,
+        ChainMenuRetryKeyDelay = RYU_STATE.CONFIG.CHAIN_MENU_RETRY_KEY_DELAY,
+        ChainMenuPollInterval = RYU_STATE.CONFIG.CHAIN_MENU_POLL_INTERVAL,
+        ChainMenuRenderGrace = RYU_STATE.CONFIG.CHAIN_MENU_RENDER_GRACE,
+        ChainKeyEventVerifyTimeout = RYU_STATE.CONFIG.CHAIN_KEY_EVENT_VERIFY_TIMEOUT,
+        ChainToolEquipTimeout = RYU_STATE.CONFIG.CHAIN_TOOL_EQUIP_TIMEOUT,
+        ChainAutoRetryInterval = RYU_STATE.CONFIG.CHAIN_AUTO_RETRY_INTERVAL,
+        WeightMenuOpenDelay = RYU_STATE.CONFIG.WEIGHT_MENU_OPEN_DELAY,
+        WeightMenuTimeout = RYU_STATE.CONFIG.WEIGHT_MENU_TIMEOUT,
+        WeightActionHold = RYU_STATE.CONFIG.WEIGHT_ACTION_HOLD,
+        QuestSathCooldown = RYU_STATE.CONFIG.QUEST_SATH_COOLDOWN,
+        QuestMenuTransitionDelay = RYU_STATE.CONFIG.QUEST_MENU_TRANSITION_DELAY,
+        QuestClaimClickDelay = RYU_STATE.CONFIG.QUEST_CLAIM_CLICK_DELAY,
+        QuestClaimButtonCooldown = RYU_STATE.CONFIG.QUEST_CLAIM_BUTTON_COOLDOWN,
+        QuestKeyHoldDelay = RYU_STATE.CONFIG.QUEST_KEY_HOLD_DELAY,
+        QuestDialogStartDelay = RYU_STATE.CONFIG.QUEST_DIALOG_START_DELAY,
+        QuestDialogStepDelay = RYU_STATE.CONFIG.QUEST_DIALOG_STEP_DELAY,
+        QuestDialogMoveDelay = RYU_STATE.CONFIG.QUEST_DIALOG_MOVE_DELAY,
+        QuestJumpInterval = RYU_STATE.CONFIG.QUEST_JUMP_INTERVAL,
+        ToolEquipSettleDelay = RYU_STATE.CONFIG.TOOL_EQUIP_SETTLE_DELAY,
+        ToolEquipRetryInterval = RYU_STATE.CONFIG.TOOL_EQUIP_RETRY_INTERVAL,
+        AutoInvisibleKeyHold = RYU_STATE.CONFIG.AUTO_INVISIBLE_KEY_HOLD,
+        HuntDamageTestFast = RYU_STATE.CONFIG.HUNT_DAMAGE_TEST_FAST,
+        HuntDamageTestFull = RYU_STATE.CONFIG.HUNT_DAMAGE_TEST_FULL,
+        HuntPullInterval = RYU_STATE.CONFIG.HUNT_PULL_INTERVAL,
+        HuntApproachInterval = RYU_STATE.CONFIG.HUNT_APPROACH_INTERVAL,
+    }
+
+    local okEncode, encoded = pcall(function()
+        return RYU_STATE.HttpService:JSONEncode(data)
+    end)
+
+    if not okEncode then
+        RYU_STATE.persistenceStatus = "SAVE ERROR"
+        warn("[RYU] Could not encode settings:", encoded)
+        return false
+    end
+
+    local okWrite, err = pcall(RYU_STATE.writeFile, RYU_STATE.SETTINGS_FILE, encoded)
+
+    if not okWrite then
+        RYU_STATE.persistenceStatus = "SAVE ERROR"
+        warn("[RYU] Could not write settings:", err)
+        return false
+    end
+
+    RYU_STATE.persistenceStatus = "SAVED"
+    print("[RYU] Settings saved to", RYU_STATE.SETTINGS_FILE)
+    return true
+end
+
+--// =====================================================================
+--// RYU v18 ASH DASHBOARD
+--// Visual direction based on the public WORST loader: monochrome ash stroke,
+--// rising ash, bottom glow, ghost drag, compact dark cards and pop transitions.
+--// All RYU automation references are preserved; only the presentation is rebuilt.
+--// =====================================================================
+
+RYU_STATE.CHAIN_ROMANS = RYU_STATE.CHAIN_ROMANS or {"I", "II", "III", "IV"}
+
+RYU_STATE.COLORS = {
+    Background = Color3.fromRGB(8, 8, 8),
+    Header = Color3.fromRGB(15, 15, 15),
+    Card = Color3.fromRGB(25, 25, 25),
+    Field = Color3.fromRGB(30, 30, 30),
+    Accent = Color3.fromRGB(145, 145, 145),
+    Text = Color3.fromRGB(242, 242, 242),
+    Sub = Color3.fromRGB(190, 190, 190),
+    Green = Color3.fromRGB(82, 132, 98),
+    Gray = Color3.fromRGB(42, 42, 42),
+    Amber = Color3.fromRGB(174, 139, 82),
+    Stroke = Color3.fromRGB(75, 75, 75),
+}
+
+RYU_STATE.uiCreate = function(class, properties, parent)
+    local object = Instance.new(class)
+    for property, value in pairs(properties) do
+        object[property] = value
+    end
+    object.Parent = parent
+    return object
+end
+
+RYU_STATE.uiRound = function(instance, radius)
+    return RYU_STATE.uiCreate("UICorner", {
+        CornerRadius = UDim.new(0, radius or 12),
+    }, instance)
+end
+
+RYU_STATE.uiStroke = function(instance, color, thickness, transparency)
+    return RYU_STATE.uiCreate("UIStroke", {
+        Color = color or RYU_STATE.COLORS.Stroke,
+        Thickness = thickness or 1,
+        Transparency = transparency or 0,
+        ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+    }, instance)
+end
+
+RYU_STATE.uiTween = function(instance, properties, duration, style, direction)
+    local tween = RYU_STATE.TweenService:Create(
+        instance,
+        TweenInfo.new(
+            duration or 0.2,
+            style or Enum.EasingStyle.Quad,
+            direction or Enum.EasingDirection.Out
+        ),
+        properties
+    )
+    tween:Play()
+    return tween
+end
+
+RYU_STATE.uiLabel = function(parent, text, position, size, textSize, color, font, alignment)
+    return RYU_STATE.uiCreate("TextLabel", {
+        Position = position,
+        Size = size,
+        BackgroundTransparency = 1,
+        Text = text,
+        TextColor3 = color or RYU_STATE.COLORS.Text,
+        TextSize = textSize or 12,
+        Font = font or Enum.Font.GothamMedium,
+        TextXAlignment = alignment or Enum.TextXAlignment.Left,
+        TextYAlignment = Enum.TextYAlignment.Center,
+        TextWrapped = false,
+        RichText = true,
+    }, parent)
+end
+
+RYU_STATE.uiSpinEntries = {}
+RYU_STATE.uiAshParticles = {}
+RYU_STATE.applyAshStroke = function(stroke, speed)
+    stroke.Color = Color3.new(1, 1, 1)
+    local gradient = RYU_STATE.uiCreate("UIGradient", {
+        Color = ColorSequence.new({
+            ColorSequenceKeypoint.new(0.00, Color3.fromRGB(35, 35, 35)),
+            ColorSequenceKeypoint.new(0.30, Color3.fromRGB(48, 48, 48)),
+            ColorSequenceKeypoint.new(0.46, Color3.fromRGB(125, 125, 125)),
+            ColorSequenceKeypoint.new(0.50, Color3.fromRGB(238, 238, 238)),
+            ColorSequenceKeypoint.new(0.54, Color3.fromRGB(125, 125, 125)),
+            ColorSequenceKeypoint.new(0.70, Color3.fromRGB(48, 48, 48)),
+            ColorSequenceKeypoint.new(1.00, Color3.fromRGB(35, 35, 35)),
+        }),
+    }, stroke)
+    table.insert(RYU_STATE.uiSpinEntries, {
+        Gradient = gradient,
+        Rotation = math.random() * 360,
+        Speed = speed or 65,
+    })
+    return stroke
+end
+
+RYU_STATE.uiButtonFX = function(button)
+    local scale = RYU_STATE.uiCreate("UIScale", {Scale = 1}, button)
+    local hoverBaseColor = button.BackgroundColor3
+    keepConnection(button.MouseEnter:Connect(function()
+        hoverBaseColor = button.BackgroundColor3
+        RYU_STATE.uiTween(button, {BackgroundColor3 = hoverBaseColor:Lerp(Color3.new(1, 1, 1), 0.075)}, 0.12)
+    end))
+    keepConnection(button.MouseLeave:Connect(function()
+        RYU_STATE.uiTween(button, {BackgroundColor3 = hoverBaseColor}, 0.16)
+        RYU_STATE.uiTween(scale, {Scale = 1}, 0.18, Enum.EasingStyle.Back)
+    end))
+    keepConnection(button.MouseButton1Down:Connect(function()
+        RYU_STATE.uiTween(scale, {Scale = 0.975}, 0.07)
+    end))
+    keepConnection(button.MouseButton1Up:Connect(function()
+        RYU_STATE.uiTween(scale, {Scale = 1}, 0.2, Enum.EasingStyle.Back)
+    end))
+    return scale
+end
+
+RYU_STATE.guiParent = RYU_STATE.player:WaitForChild("PlayerGui")
+RYU_STATE.previousGui = RYU_STATE.guiParent:FindFirstChild("RYU_AutoRespawn")
+if RYU_STATE.previousGui then
+    RYU_STATE.previousGui:Destroy()
+end
+
+RYU_STATE.gui = RYU_STATE.uiCreate("ScreenGui", {
+    Name = "RYU_AutoRespawn",
+    ResetOnSpawn = false,
+    IgnoreGuiInset = true,
+    ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+    DisplayOrder = 100001,
+}, RYU_STATE.guiParent)
+
+-- Blackout layer sits below the RYU panel so the controls remain accessible.
+RYU_STATE.blackoutGui = RYU_STATE.uiCreate("ScreenGui", {
+    Name = "RYU_BlackoutOverlay",
+    ResetOnSpawn = false,
+    IgnoreGuiInset = true,
+    DisplayOrder = 100000,
+    ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+}, RYU_STATE.guiParent)
+
+RYU_STATE.blackoutFrame = RYU_STATE.uiCreate("Frame", {
+    Name = "BlackScreen",
+    Size = UDim2.fromScale(1, 1),
+    Position = UDim2.fromScale(0, 0),
+    BackgroundColor3 = Color3.new(0, 0, 0),
+    BackgroundTransparency = 0,
+    BorderSizePixel = 0,
+    Active = false,
+    Selectable = false,
+    Visible = false,
+    ZIndex = 1,
+}, RYU_STATE.blackoutGui)
+
+RYU_STATE.blackoutLogo = RYU_STATE.uiCreate("TextLabel", {
+    Name = "RYULogo",
+    AnchorPoint = Vector2.new(0.5, 0.5),
+    Position = UDim2.fromScale(0.5, 0.5),
+    Size = UDim2.fromOffset(280, 76),
+    BackgroundTransparency = 1,
+    Text = "RYU",
+    TextColor3 = Color3.fromRGB(32, 32, 32),
+    TextTransparency = 0.08,
+    TextSize = 46,
+    Font = Enum.Font.GothamBlack,
+    ZIndex = 2,
+}, RYU_STATE.blackoutFrame)
+
+RYU_STATE.blackoutModeLabel = RYU_STATE.uiCreate("TextLabel", {
+    Name = "ModeLabel",
+    AnchorPoint = Vector2.new(0.5, 0),
+    Position = UDim2.fromScale(0.5, 0.56),
+    Size = UDim2.fromOffset(280, 20),
+    BackgroundTransparency = 1,
+    Text = "PERFORMANCE MODE",
+    TextColor3 = Color3.fromRGB(24, 24, 24),
+    TextSize = 10,
+    Font = Enum.Font.GothamBold,
+    ZIndex = 2,
+}, RYU_STATE.blackoutFrame)
+
+-- Main window: responsive scale, centered, rounded, ash outline.
+RYU_STATE.window = RYU_STATE.uiCreate("Frame", {
+    Name = "Window",
+    AnchorPoint = Vector2.new(0.5, 0.5),
+    Size = UDim2.fromOffset(RYU_STATE.CONFIG.WINDOW_WIDTH, RYU_STATE.CONFIG.WINDOW_HEIGHT),
+    Position = UDim2.fromScale(0.5, 0.5),
+    BackgroundColor3 = RYU_STATE.COLORS.Background,
+    BorderSizePixel = 0,
+    ClipsDescendants = true,
+    Active = true,
+}, RYU_STATE.gui)
+RYU_STATE.uiRound(RYU_STATE.window, 24)
+RYU_STATE.windowStroke = RYU_STATE.uiStroke(RYU_STATE.window, Color3.new(1, 1, 1), 2.5, 0.02)
+RYU_STATE.applyAshStroke(RYU_STATE.windowStroke, 65)
+
+RYU_STATE.windowScale = RYU_STATE.uiCreate("UIScale", {Scale = 0.94}, RYU_STATE.window)
+RYU_STATE.windowShade = RYU_STATE.uiCreate("Frame", {
+    Name = "WindowShade",
+    Size = UDim2.fromScale(1, 1),
+    BackgroundColor3 = Color3.new(0, 0, 0),
+    BackgroundTransparency = 1,
+    BorderSizePixel = 0,
+    ZIndex = 45,
+}, RYU_STATE.window)
+RYU_STATE.uiRound(RYU_STATE.windowShade, 24)
+
+RYU_STATE.bottomGlow = RYU_STATE.uiCreate("Frame", {
+    Name = "BottomGlow",
+    AnchorPoint = Vector2.new(0.5, 1),
+    Position = UDim2.fromScale(0.5, 1),
+    Size = UDim2.new(1, 0, 0, 150),
+    BackgroundColor3 = Color3.fromRGB(230, 230, 230),
+    BackgroundTransparency = 0.92,
+    BorderSizePixel = 0,
+    ZIndex = 1,
+}, RYU_STATE.window)
+RYU_STATE.uiCreate("UIGradient", {
+    Rotation = 90,
+    Transparency = NumberSequence.new({
+        NumberSequenceKeypoint.new(0, 1),
+        NumberSequenceKeypoint.new(0.58, 0.92),
+        NumberSequenceKeypoint.new(1, 0.25),
+    }),
+}, RYU_STATE.bottomGlow)
+
+-- A small, bounded ash field. It sleeps while the window is minimized.
+for index = 1, 5 do
+    RYU_STATE.uiAshParticles[index] = {
+        Frame = RYU_STATE.uiCreate("Frame", {
+            Name = "Ash" .. index,
+            AnchorPoint = Vector2.new(0.5, 0.5),
+            Size = UDim2.fromOffset(index % 3 == 0 and 4 or 3, index % 3 == 0 and 4 or 3),
+            BackgroundColor3 = Color3.fromRGB(205 + (index % 4) * 10, 205 + (index % 4) * 10, 205 + (index % 4) * 10),
+            BackgroundTransparency = 0.25,
+            BorderSizePixel = 0,
+            ZIndex = 2,
+        }, RYU_STATE.window),
+        Time = math.random() * 8,
+        Life = 6 + math.random() * 4,
+        X = math.random(),
+        Sway = math.random() * 12,
+    }
+    RYU_STATE.uiRound(RYU_STATE.uiAshParticles[index].Frame, 99)
+end
+
+-- Header
+RYU_STATE.header = RYU_STATE.uiCreate("Frame", {
+    Name = "Header",
+    Size = UDim2.new(1, 0, 0, 50),
+    BackgroundColor3 = RYU_STATE.COLORS.Header,
+    BorderSizePixel = 0,
+    Active = true,
+    ZIndex = 10,
+}, RYU_STATE.window)
+RYU_STATE.uiRound(RYU_STATE.header, 22)
+
+RYU_STATE.logoLetter = RYU_STATE.uiCreate("TextLabel", {
+    Position = UDim2.fromOffset(16, 5),
+    Size = UDim2.fromOffset(38, 40),
+    BackgroundTransparency = 1,
+    Text = "R",
+    TextColor3 = RYU_STATE.COLORS.Text,
+    TextSize = 34,
+    Font = Enum.Font.GothamBlack,
+    TextXAlignment = Enum.TextXAlignment.Center,
+    ZIndex = 12,
+}, RYU_STATE.header)
+RYU_STATE.uiCreate("UIGradient", {
+    Rotation = 90,
+    Color = ColorSequence.new(Color3.fromRGB(55, 55, 55), Color3.fromRGB(245, 245, 245)),
+}, RYU_STATE.logoLetter)
+
+RYU_STATE.uiLabel(RYU_STATE.header, "RYU", UDim2.fromOffset(60, 8), UDim2.fromOffset(95, 20), 16, RYU_STATE.COLORS.Text, Enum.Font.GothamBold)
+RYU_STATE.uiLabel(RYU_STATE.header, "PERFORMANCE HUB", UDim2.fromOffset(61, 27), UDim2.fromOffset(180, 14), 9, RYU_STATE.COLORS.Sub, Enum.Font.GothamMedium)
+RYU_STATE.playerIdentityLabel = RYU_STATE.uiLabel(
+    RYU_STATE.header,
+    tostring(RYU_STATE.player.DisplayName) .. "  •  @" .. tostring(RYU_STATE.player.Name),
+    UDim2.fromOffset(250, 15),
+    UDim2.new(1, -500, 0, 18),
+    8,
+    RYU_STATE.COLORS.Sub,
+    Enum.Font.GothamMedium
+)
+RYU_STATE.playerIdentityLabel.TextTruncate = Enum.TextTruncate.AtEnd
+
+RYU_STATE.headerStatus = RYU_STATE.uiCreate("TextLabel", {
+    AnchorPoint = Vector2.new(1, 0.5),
+    Position = UDim2.new(1, -110, 0.5, 0),
+    Size = UDim2.fromOffset(180, 22),
+    BackgroundTransparency = 1,
+    Text = "SPTS  /  CLIENT ACTIVE",
+    TextColor3 = RYU_STATE.COLORS.Sub,
+    TextSize = 9,
+    Font = Enum.Font.GothamBold,
+    TextXAlignment = Enum.TextXAlignment.Right,
+    ZIndex = 12,
+}, RYU_STATE.header)
+
+RYU_STATE.minimizeButton = RYU_STATE.uiCreate("TextButton", {
+    AnchorPoint = Vector2.new(1, 0.5),
+    Position = UDim2.new(1, -54, 0.5, 0),
+    Size = UDim2.fromOffset(26, 26),
+    BackgroundColor3 = RYU_STATE.COLORS.Gray,
+    Text = "—",
+    TextColor3 = RYU_STATE.COLORS.Text,
+    TextSize = 13,
+    Font = Enum.Font.GothamBold,
+    AutoButtonColor = false,
+    ZIndex = 13,
+}, RYU_STATE.header)
+RYU_STATE.uiRound(RYU_STATE.minimizeButton, 8)
+RYU_STATE.uiStroke(RYU_STATE.minimizeButton, RYU_STATE.COLORS.Stroke, 1, 0.25)
+
+RYU_STATE.closeButton = RYU_STATE.uiCreate("TextButton", {
+    AnchorPoint = Vector2.new(1, 0.5),
+    Position = UDim2.new(1, -16, 0.5, 0),
+    Size = UDim2.fromOffset(26, 26),
+    BackgroundColor3 = RYU_STATE.COLORS.Gray,
+    Text = "X",
+    TextColor3 = RYU_STATE.COLORS.Text,
+    TextSize = 11,
+    Font = Enum.Font.GothamBold,
+    AutoButtonColor = false,
+    ZIndex = 13,
+}, RYU_STATE.header)
+RYU_STATE.uiRound(RYU_STATE.closeButton, 8)
+RYU_STATE.uiStroke(RYU_STATE.closeButton, RYU_STATE.COLORS.Stroke, 1, 0.25)
+RYU_STATE.uiButtonFX(RYU_STATE.minimizeButton)
+RYU_STATE.uiButtonFX(RYU_STATE.closeButton)
+
+-- Minimized bubble
+RYU_STATE.bubble = RYU_STATE.uiCreate("TextButton", {
+    Name = "RYU_Minimized",
+    AnchorPoint = Vector2.new(0.5, 0.5),
+    Size = UDim2.fromOffset(54, 54),
+    Position = UDim2.fromScale(0.09, 0.18),
+    BackgroundColor3 = RYU_STATE.COLORS.Background,
+    Text = "RYU",
+    TextColor3 = RYU_STATE.COLORS.Text,
+    TextSize = 12,
+    Font = Enum.Font.GothamBlack,
+    AutoButtonColor = false,
+    Visible = false,
+    Active = true,
+    ZIndex = 100,
+}, RYU_STATE.gui)
+RYU_STATE.uiRound(RYU_STATE.bubble, 99)
+RYU_STATE.bubbleStroke = RYU_STATE.uiStroke(RYU_STATE.bubble, Color3.new(1, 1, 1), 2, 0.02)
+RYU_STATE.applyAshStroke(RYU_STATE.bubbleStroke, 95)
+RYU_STATE.bubbleScale = RYU_STATE.uiCreate("UIScale", {Scale = 1}, RYU_STATE.bubble)
+
+-- Sidebar and navigation
+RYU_STATE.sidebar = RYU_STATE.uiCreate("Frame", {
+    Name = "Sidebar",
+    Position = UDim2.fromOffset(14, 62),
+    Size = UDim2.fromOffset(142, 454),
+    BackgroundColor3 = Color3.fromRGB(13, 13, 13),
+    BorderSizePixel = 0,
+    ZIndex = 5,
+}, RYU_STATE.window)
+RYU_STATE.uiRound(RYU_STATE.sidebar, 16)
+RYU_STATE.uiStroke(RYU_STATE.sidebar, Color3.fromRGB(48, 48, 48), 1, 0.2)
+
+RYU_STATE.sidebarCaption = RYU_STATE.uiLabel(
+    RYU_STATE.sidebar, "NAVIGATION", UDim2.fromOffset(12, 12), UDim2.fromOffset(116, 16), 9,
+    RYU_STATE.COLORS.Sub, Enum.Font.GothamBold
+)
+
+RYU_STATE.pages = {}
+RYU_STATE.navButtons = {}
+RYU_STATE.activePage = "TREINO"
+
+RYU_STATE.makePage = function(key)
+    local page = RYU_STATE.uiCreate("ScrollingFrame", {
+        Name = key .. "Page",
+        Position = UDim2.fromOffset(170, 62),
+        Size = UDim2.new(1, -184, 1, -132),
+        BackgroundTransparency = 1,
+        BorderSizePixel = 0,
+        ScrollBarThickness = 3,
+        ScrollBarImageColor3 = Color3.fromRGB(150, 150, 150),
+        ScrollingEnabled = true,
+        Active = true,
+        CanvasSize = UDim2.fromOffset(0, 0),
+        AutomaticCanvasSize = Enum.AutomaticSize.Y,
+        Visible = false,
+        ZIndex = 5,
+    }, RYU_STATE.window)
+    RYU_STATE.uiCreate("UIPadding", {
+        PaddingTop = UDim.new(0, 5),
+        PaddingBottom = UDim.new(0, 12),
+        PaddingLeft = UDim.new(0, 3),
+        PaddingRight = UDim.new(0, 7),
+    }, page)
+    RYU_STATE.uiCreate("UIListLayout", {
+        Padding = UDim.new(0, 9),
+        SortOrder = Enum.SortOrder.LayoutOrder,
+    }, page)
+    RYU_STATE.pages[key] = page
+    return page
+end
+
+RYU_STATE.makeSection = function(parent, title, subtitle, order)
+    local holder = RYU_STATE.uiCreate("Frame", {
+        LayoutOrder = order or 1,
+        Size = UDim2.new(1, 0, 0, 38),
+        BackgroundTransparency = 1,
+        BorderSizePixel = 0,
+    }, parent)
+    RYU_STATE.uiLabel(holder, title, UDim2.fromOffset(4, 1), UDim2.new(1, -8, 0, 18), 13, RYU_STATE.COLORS.Text, Enum.Font.GothamBold)
+    if subtitle and subtitle ~= "" then
+        RYU_STATE.uiLabel(holder, subtitle, UDim2.fromOffset(4, 20), UDim2.new(1, -8, 0, 15), 9, RYU_STATE.COLORS.Sub, Enum.Font.GothamMedium)
+    end
+    return holder
+end
+
+RYU_STATE.makeCard = function(parent, order, height)
+    local card = RYU_STATE.uiCreate("Frame", {
+        LayoutOrder = order or 1,
+        Size = UDim2.new(1, 0, 0, height or 70),
+        BackgroundColor3 = RYU_STATE.COLORS.Card,
+        BorderSizePixel = 0,
+        ClipsDescendants = false,
+        ZIndex = 6,
+    }, parent)
+    RYU_STATE.uiRound(card, 15)
+    RYU_STATE.uiStroke(card, Color3.fromRGB(58, 58, 58), 1, 0.18)
+    return card
+end
+
+RYU_STATE.makeControlButton = function(text, parent, width)
+    local button = RYU_STATE.uiCreate("TextButton", {
+        Size = UDim2.fromOffset(width or 146, 32),
+        BackgroundColor3 = RYU_STATE.COLORS.Gray,
+        Text = text,
+        TextColor3 = RYU_STATE.COLORS.Text,
+        TextSize = 9,
+        Font = Enum.Font.GothamBold,
+        AutoButtonColor = false,
+        ZIndex = 12,
+    }, parent)
+    RYU_STATE.uiRound(button, 9)
+    RYU_STATE.uiStroke(button, Color3.fromRGB(82, 82, 82), 1, 0.2)
+    RYU_STATE.uiButtonFX(button)
+    return button
+end
+
+RYU_STATE.makeControlRow = function(parent, order, title, description, button)
+    local row = RYU_STATE.makeCard(parent, order, 72)
+    RYU_STATE.uiLabel(row, title, UDim2.fromOffset(14, 10), UDim2.new(1, -190, 0, 19), 11, RYU_STATE.COLORS.Text, Enum.Font.GothamBold)
+    local detail = RYU_STATE.uiLabel(row, description, UDim2.fromOffset(14, 31), UDim2.new(1, -190, 0, 30), 9, RYU_STATE.COLORS.Sub, Enum.Font.GothamMedium)
+    detail.TextWrapped = true
+    detail.TextYAlignment = Enum.TextYAlignment.Top
+    button.Parent = row
+    button.AnchorPoint = Vector2.new(1, 0.5)
+    button.Position = UDim2.new(1, -12, 0.5, 0)
+    button.Size = UDim2.fromOffset(150, 32)
+    button.ZIndex = 12
+    return row
+end
+
+RYU_STATE.makeInfoRow = function(parent, order, title, description, valueText)
+    local row = RYU_STATE.makeCard(parent, order, 66)
+    RYU_STATE.uiLabel(row, title, UDim2.fromOffset(14, 9), UDim2.new(1, -28, 0, 18), 10, RYU_STATE.COLORS.Text, Enum.Font.GothamBold)
+    local value = RYU_STATE.uiLabel(row, valueText or description or "--", UDim2.fromOffset(14, 30), UDim2.new(1, -28, 0, 26), 9, RYU_STATE.COLORS.Sub, Enum.Font.GothamMedium)
+    value.TextWrapped = true
+    value.TextYAlignment = Enum.TextYAlignment.Top
+    return row, value
+end
+
+RYU_STATE.makeStatCard = function(parent, key, title, order)
+    local card = RYU_STATE.uiCreate("Frame", {
+        Name = "Stat_" .. key,
+        LayoutOrder = order,
+        BackgroundColor3 = Color3.fromRGB(20, 20, 20),
+        BorderSizePixel = 0,
+        ZIndex = 7,
+    }, parent)
+    RYU_STATE.uiRound(card, 12)
+    RYU_STATE.uiStroke(card, Color3.fromRGB(54, 54, 54), 1, 0.15)
+    RYU_STATE.uiLabel(card, title, UDim2.fromOffset(10, 7), UDim2.new(1, -20, 0, 15), 8, RYU_STATE.COLORS.Sub, Enum.Font.GothamBold)
+    RYU_STATE.statValueLabels[key] = RYU_STATE.uiLabel(card, "--", UDim2.fromOffset(10, 24), UDim2.new(1, -20, 0, 25), 16, RYU_STATE.COLORS.Text, Enum.Font.GothamBlack)
+    return card
+end
+
+-- Pages
+RYU_STATE.homePage = RYU_STATE.makePage("HOME")
+RYU_STATE.trainPage = RYU_STATE.makePage("TREINO")
+RYU_STATE.questPage = RYU_STATE.makePage("QUESTS")
+RYU_STATE.systemPage = RYU_STATE.makePage("SISTEMA")
+
+-- Home dashboard
+RYU_STATE.makeSection(RYU_STATE.homePage, "PLAYER OVERVIEW", "Atributos, progresso e automacoes ativas", 1)
+RYU_STATE.statValueLabels = {}
+RYU_STATE.statGrid = RYU_STATE.uiCreate("Frame", {
+    Name = "StatGrid",
+    LayoutOrder = 2,
+    Size = UDim2.new(1, 0, 0, 126),
+    BackgroundTransparency = 1,
+    BorderSizePixel = 0,
+}, RYU_STATE.homePage)
+RYU_STATE.uiCreate("UIGridLayout", {
+    CellSize = UDim2.new(0.333, -7, 0, 56),
+    CellPadding = UDim2.fromOffset(7, 7),
+    SortOrder = Enum.SortOrder.LayoutOrder,
+}, RYU_STATE.statGrid)
+RYU_STATE.makeStatCard(RYU_STATE.statGrid, "BT", "BODY TOUGHNESS", 1)
+RYU_STATE.makeStatCard(RYU_STATE.statGrid, "FS", "FIST STRENGTH", 2)
+RYU_STATE.makeStatCard(RYU_STATE.statGrid, "PSY", "PSYCHIC POWER", 3)
+RYU_STATE.makeStatCard(RYU_STATE.statGrid, "MS", "MOVEMENT SPEED", 4)
+RYU_STATE.makeStatCard(RYU_STATE.statGrid, "JF", "JUMP FORCE", 5)
+
+RYU_STATE.dashboardBTCard = RYU_STATE.makeCard(RYU_STATE.homePage, 3, 82)
+RYU_STATE.uiLabel(RYU_STATE.dashboardBTCard, "BODY TOUGHNESS PROGRESSION", UDim2.fromOffset(14, 7), UDim2.new(1, -28, 0, 16), 9, RYU_STATE.COLORS.Sub, Enum.Font.GothamBold)
+RYU_STATE.areaBTStatusLabel = RYU_STATE.uiLabel(RYU_STATE.dashboardBTCard, "BT: AGUARDANDO", UDim2.fromOffset(14, 27), UDim2.new(1, -28, 0, 26), 9, RYU_STATE.COLORS.Text, Enum.Font.GothamMedium)
+RYU_STATE.areaBTStatusLabel.TextWrapped = true
+RYU_STATE.BTProgressTrack = RYU_STATE.uiCreate("Frame", {
+    Position = UDim2.fromOffset(14, 61),
+    Size = UDim2.new(1, -28, 0, 7),
+    BackgroundColor3 = Color3.fromRGB(45, 45, 45),
+    BorderSizePixel = 0,
+}, RYU_STATE.dashboardBTCard)
+RYU_STATE.uiRound(RYU_STATE.BTProgressTrack, 6)
+RYU_STATE.BTProgressFill = RYU_STATE.uiCreate("Frame", {
+    Size = UDim2.new(0, 0, 1, 0),
+    BackgroundColor3 = Color3.fromRGB(172, 172, 172),
+    BorderSizePixel = 0,
+}, RYU_STATE.BTProgressTrack)
+RYU_STATE.uiRound(RYU_STATE.BTProgressFill, 6)
+
+RYU_STATE.dashboardPSYCard = RYU_STATE.makeCard(RYU_STATE.homePage, 4, 82)
+RYU_STATE.uiLabel(RYU_STATE.dashboardPSYCard, "PSYCHIC POWER PROGRESSION", UDim2.fromOffset(14, 7), UDim2.new(1, -28, 0, 16), 9, RYU_STATE.COLORS.Sub, Enum.Font.GothamBold)
+RYU_STATE.areaPsyStatusLabel = RYU_STATE.uiLabel(RYU_STATE.dashboardPSYCard, "PSY: AGUARDANDO", UDim2.fromOffset(14, 27), UDim2.new(1, -28, 0, 26), 9, RYU_STATE.COLORS.Text, Enum.Font.GothamMedium)
+RYU_STATE.areaPsyStatusLabel.TextWrapped = true
+RYU_STATE.PSYProgressTrack = RYU_STATE.uiCreate("Frame", {
+    Position = UDim2.fromOffset(14, 61),
+    Size = UDim2.new(1, -28, 0, 7),
+    BackgroundColor3 = Color3.fromRGB(45, 45, 45),
+    BorderSizePixel = 0,
+}, RYU_STATE.dashboardPSYCard)
+RYU_STATE.uiRound(RYU_STATE.PSYProgressTrack, 6)
+RYU_STATE.PSYProgressFill = RYU_STATE.uiCreate("Frame", {
+    Size = UDim2.new(0, 0, 1, 0),
+    BackgroundColor3 = Color3.fromRGB(172, 172, 172),
+    BorderSizePixel = 0,
+}, RYU_STATE.PSYProgressTrack)
+RYU_STATE.uiRound(RYU_STATE.PSYProgressFill, 6)
+
+RYU_STATE.dashboardRuntimeCard = RYU_STATE.makeCard(RYU_STATE.homePage, 5, 76)
+RYU_STATE.uiLabel(RYU_STATE.dashboardRuntimeCard, "AUTOMATION MANAGER", UDim2.fromOffset(14, 8), UDim2.new(1, -28, 0, 16), 9, RYU_STATE.COLORS.Sub, Enum.Font.GothamBold)
+RYU_STATE.dashboardTaskLabel = RYU_STATE.uiLabel(RYU_STATE.dashboardRuntimeCard, "CONTROLADOR: IDLE", UDim2.fromOffset(14, 29), UDim2.new(1, -28, 0, 16), 10, RYU_STATE.COLORS.Text, Enum.Font.GothamBold)
+RYU_STATE.dashboardChainLabel = RYU_STATE.uiLabel(RYU_STATE.dashboardRuntimeCard, "CHAIN: I • AUTO EQUIP OFF", UDim2.fromOffset(14, 49), UDim2.new(1, -28, 0, 15), 9, RYU_STATE.COLORS.Sub, Enum.Font.GothamMedium)
+
+RYU_STATE.dashboardQuestCard = RYU_STATE.makeCard(RYU_STATE.homePage, 6, 88)
+RYU_STATE.uiLabel(RYU_STATE.dashboardQuestCard, "QUEST STATUS", UDim2.fromOffset(14, 7), UDim2.new(1, -28, 0, 15), 9, RYU_STATE.COLORS.Sub, Enum.Font.GothamBold)
+RYU_STATE.dashboardQuestLabel = RYU_STATE.uiLabel(RYU_STATE.dashboardQuestCard, "MAIN: IDLE • DAILY/WEEKLY: IDLE", UDim2.fromOffset(14, 28), UDim2.new(1, -28, 0, 25), 9, RYU_STATE.COLORS.Text, Enum.Font.GothamMedium)
+RYU_STATE.dashboardQuestLabel.TextWrapped = true
+RYU_STATE.dashboardActiveObjectiveLabel = RYU_STATE.uiLabel(
+    RYU_STATE.dashboardQuestCard,
+    "OBJETIVO ATIVO: AGUARDANDO LEITURA",
+    UDim2.fromOffset(14, 58),
+    UDim2.new(1, -28, 0, 22),
+    8,
+    RYU_STATE.COLORS.Sub,
+    Enum.Font.GothamMedium
+)
+RYU_STATE.dashboardActiveObjectiveLabel.TextWrapped = true
+
+-- Overview lives inside the black-screen layer, not in the main hub window.
+RYU_STATE.homePage.Parent = RYU_STATE.blackoutFrame
+RYU_STATE.homePage.Position = UDim2.fromOffset(28, 24)
+RYU_STATE.homePage.Size = UDim2.new(1, -56, 1, -48)
+RYU_STATE.homePage.Visible = RYU_STATE.blackoutDebloatEnabled
+RYU_STATE.homePage.ScrollBarThickness = 2
+RYU_STATE.blackoutLogo.Visible = false
+if RYU_STATE.blackoutModeLabel then
+    RYU_STATE.blackoutModeLabel.Visible = false
+end
+
+-- Train page
+RYU_STATE.makeSection(RYU_STATE.trainPage, "TRAINING CONTROL", "Escolha uma rotina. O gerenciador impede conflitos de teleporte.", 1)
+RYU_STATE.respawnButton = RYU_STATE.makeControlButton("RESPAWN AUTOMATICO: OFF", RYU_STATE.trainPage)
+RYU_STATE.equipButton = RYU_STATE.makeControlButton("EQUIPAR ITEM: OFF", RYU_STATE.trainPage)
+RYU_STATE.invisibleButton = RYU_STATE.makeControlButton("INVISIBILIDADE AUTO: ON", RYU_STATE.trainPage)
+RYU_STATE.chainButton = RYU_STATE.makeControlButton("EQUIPAR CHAIN: OFF", RYU_STATE.trainPage, 144)
+RYU_STATE.chainSelectButton = RYU_STATE.makeControlButton("CHAIN I  v", RYU_STATE.trainPage, 118)
+RYU_STATE.autoAreaBTButton = RYU_STATE.makeControlButton("AREA BT AUTOMATICA: OFF", RYU_STATE.trainPage)
+RYU_STATE.autoAreaFSButton = RYU_STATE.makeControlButton("AREA FS AUTOMATICA: OFF", RYU_STATE.trainPage)
+RYU_STATE.autoAreaPsyButton = RYU_STATE.makeControlButton("AREA PSY AUTOMATICA: OFF", RYU_STATE.trainPage)
+RYU_STATE.deathGrindButton = RYU_STATE.makeControlButton("DEATH GRIND: ON", RYU_STATE.trainPage)
+RYU_STATE.autoDumbbellButton = RYU_STATE.makeControlButton("AUTO DUMBBELL: OFF", RYU_STATE.trainPage)
+
+RYU_STATE.makeControlRow(RYU_STATE.trainPage, 2, "Auto Respawn", "Volta a posicao registrada depois do respawn.", RYU_STATE.respawnButton)
+RYU_STATE.makeControlRow(RYU_STATE.trainPage, 3, "Auto Equip", "Reequipa a ferramenta que estava na mao antes da morte.", RYU_STATE.equipButton)
+RYU_STATE.makeControlRow(RYU_STATE.trainPage, 4, "Auto Invisible", "Pressiona T depois que o personagem nasce.", RYU_STATE.invisibleButton)
+
+RYU_STATE.chainRow = RYU_STATE.makeCard(RYU_STATE.trainPage, 5, 82)
+RYU_STATE.uiLabel(RYU_STATE.chainRow, "BODY CHAINS", UDim2.fromOffset(14, 9), UDim2.new(1, -28, 0, 18), 11, RYU_STATE.COLORS.Text, Enum.Font.GothamBold)
+RYU_STATE.uiLabel(RYU_STATE.chainRow, "Escolha I, II, III ou IV. A selecao fica salva.", UDim2.fromOffset(14, 31), UDim2.new(1, -28, 0, 16), 9, RYU_STATE.COLORS.Sub, Enum.Font.GothamMedium)
+RYU_STATE.chainButton.Parent = RYU_STATE.chainRow
+RYU_STATE.chainButton.AnchorPoint = Vector2.new(0, 0)
+RYU_STATE.chainButton.Position = UDim2.fromOffset(14, 49)
+RYU_STATE.chainButton.Size = UDim2.fromOffset(205, 27)
+RYU_STATE.chainButton.TextSize = 9
+RYU_STATE.chainSelectButton.Parent = RYU_STATE.chainRow
+RYU_STATE.chainSelectButton.AnchorPoint = Vector2.new(1, 0)
+RYU_STATE.chainSelectButton.Position = UDim2.new(1, -14, 0, 49)
+RYU_STATE.chainSelectButton.Size = UDim2.fromOffset(110, 27)
+RYU_STATE.chainSelectButton.TextSize = 9
+
+RYU_STATE.makeControlRow(RYU_STATE.trainPage, 6, "Auto Area BT", "Avanca entre areas normais e areas de Chain conforme o requisito.", RYU_STATE.autoAreaBTButton)
+RYU_STATE.makeControlRow(RYU_STATE.trainPage, 7, "Auto Area FS", "Escolhe Rock, Crystal ou God Star conforme FS e desbloqueios.", RYU_STATE.autoAreaFSButton)
+RYU_STATE.makeControlRow(RYU_STATE.trainPage, 8, "Auto Area PSY", "Seleciona a maior area Psychic ja desbloqueada.", RYU_STATE.autoAreaPsyButton)
+RYU_STATE.makeControlRow(RYU_STATE.trainPage, 9, "Death Grind", "Death Grind vale apenas para BT normal; Chains usam o requisito integral.", RYU_STATE.deathGrindButton)
+RYU_STATE.makeControlRow(RYU_STATE.trainPage, 10, "Auto Dumbbell", "Equipa o maior dumbbell que seu FS suporta e ativa o treino automaticamente.", RYU_STATE.autoDumbbellButton)
+RYU_STATE.areaFSStatusCard = RYU_STATE.makeCard(RYU_STATE.trainPage, 11, 48)
+RYU_STATE.uiLabel(RYU_STATE.areaFSStatusCard, "FIST STRENGTH PROGRESSION", UDim2.fromOffset(12, 5), UDim2.new(1, -24, 0, 14), 8, RYU_STATE.COLORS.Sub, Enum.Font.GothamBold)
+RYU_STATE.areaFSStatusLabel = RYU_STATE.uiLabel(RYU_STATE.areaFSStatusCard, "FS: AGUARDANDO", UDim2.fromOffset(12, 22), UDim2.new(1, -24, 0, 20), 9, RYU_STATE.COLORS.Text, Enum.Font.GothamMedium)
+RYU_STATE.areaFSStatusLabel.TextWrapped = true
+RYU_STATE.dumbbellStatusCard = RYU_STATE.makeCard(RYU_STATE.trainPage, 12, 48)
+RYU_STATE.uiLabel(RYU_STATE.dumbbellStatusCard, "AUTO DUMBBELL STATUS", UDim2.fromOffset(12, 5), UDim2.new(1, -24, 0, 14), 8, RYU_STATE.COLORS.Sub, Enum.Font.GothamBold)
+RYU_STATE.dumbbellStatusLabel = RYU_STATE.uiLabel(RYU_STATE.dumbbellStatusCard, "DUMBBELL: AGUARDANDO", UDim2.fromOffset(12, 22), UDim2.new(1, -24, 0, 20), 9, RYU_STATE.COLORS.Text, Enum.Font.GothamMedium)
+RYU_STATE.dumbbellStatusLabel.TextWrapped = true
+
+RYU_STATE.chainDropdown = RYU_STATE.uiCreate("Frame", {
+    Name = "ChainDropdown",
+    Position = UDim2.fromOffset(660, 245),
+    Size = UDim2.fromOffset(145, 112),
+    BackgroundColor3 = RYU_STATE.COLORS.Header,
+    BorderSizePixel = 0,
+    Visible = false,
+    ZIndex = 80,
+}, RYU_STATE.window)
+RYU_STATE.uiRound(RYU_STATE.chainDropdown, 12)
+RYU_STATE.uiStroke(RYU_STATE.chainDropdown, Color3.fromRGB(150, 150, 150), 1.2, 0.12)
+RYU_STATE.uiCreate("UIPadding", {
+    PaddingTop = UDim.new(0, 5),
+    PaddingBottom = UDim.new(0, 5),
+    PaddingLeft = UDim.new(0, 5),
+    PaddingRight = UDim.new(0, 5),
+}, RYU_STATE.chainDropdown)
+RYU_STATE.uiCreate("UIListLayout", {
+    Padding = UDim.new(0, 4),
+    SortOrder = Enum.SortOrder.LayoutOrder,
+}, RYU_STATE.chainDropdown)
+RYU_STATE.chainOptionButtons = {}
+for level = 1, 4 do
+    RYU_STATE.chainOptionButtons[level] = RYU_STATE.uiCreate("TextButton", {
+        Name = "ChainOption" .. (RYU_STATE.CHAIN_ROMANS[level] or tostring(level)),
+        LayoutOrder = level,
+        Size = UDim2.new(1, 0, 0, 21),
+        BackgroundColor3 = RYU_STATE.COLORS.Gray,
+        Text = "CHAIN " .. (RYU_STATE.CHAIN_ROMANS[level] or tostring(level)),
+        TextColor3 = RYU_STATE.COLORS.Text,
+        TextSize = 9,
+        Font = Enum.Font.GothamBold,
+        AutoButtonColor = false,
+        ZIndex = 82,
+    }, RYU_STATE.chainDropdown)
+    RYU_STATE.uiRound(RYU_STATE.chainOptionButtons[level], 7)
+    RYU_STATE.uiStroke(RYU_STATE.chainOptionButtons[level], RYU_STATE.COLORS.Stroke, 1, 0.2)
+    RYU_STATE.uiButtonFX(RYU_STATE.chainOptionButtons[level])
+end
+
+-- Quests page
+RYU_STATE.makeSection(RYU_STATE.questPage, "QUEST AUTOMATION", "Main, Daily e Weekly com leitura de objetivos visiveis.", 1)
+RYU_STATE.autoQuestButton = RYU_STATE.makeControlButton("AUTO QUEST: OFF", RYU_STATE.questPage)
+RYU_STATE.autoClaimQuestsButton = RYU_STATE.makeControlButton("AUTO CLAIM: OFF", RYU_STATE.questPage)
+RYU_STATE.makeControlRow(RYU_STATE.questPage, 2, "Auto Quest", "Executa objetivos suportados e conversa com Sath ao concluir.", RYU_STATE.autoQuestButton)
+RYU_STATE.makeControlRow(RYU_STATE.questPage, 3, "Auto Claim Daily + Weekly", "Coleta apenas recompensas visiveis e marcadas como concluidas.", RYU_STATE.autoClaimQuestsButton)
+
+RYU_STATE.questPriorityCard = RYU_STATE.makeCard(RYU_STATE.questPage, 4, 78)
+RYU_STATE.uiLabel(RYU_STATE.questPriorityCard, "PRIORIDADE DE QUEST", UDim2.fromOffset(14, 9), UDim2.new(1, -180, 0, 18), 10, RYU_STATE.COLORS.Text, Enum.Font.GothamBold)
+RYU_STATE.uiLabel(RYU_STATE.questPriorityCard, "Alterna AUTO, BT, FS, PSY, MS e JF.", UDim2.fromOffset(14, 31), UDim2.new(1, -180, 0, 25), 9, RYU_STATE.COLORS.Sub, Enum.Font.GothamMedium)
+RYU_STATE.questPriorityButton = RYU_STATE.makeControlButton("PRIORIDADE: AUTO", RYU_STATE.questPriorityCard, 156)
+RYU_STATE.questPriorityButton.AnchorPoint = Vector2.new(1, 0.5)
+RYU_STATE.questPriorityButton.Position = UDim2.new(1, -12, 0.5, 0)
+
+RYU_STATE.questStatusCard = RYU_STATE.makeCard(RYU_STATE.questPage, 5, 72)
+RYU_STATE.uiLabel(RYU_STATE.questStatusCard, "STATUS DAS MISSOES", UDim2.fromOffset(14, 8), UDim2.new(1, -28, 0, 16), 9, RYU_STATE.COLORS.Sub, Enum.Font.GothamBold)
+RYU_STATE.questStatusLabel = RYU_STATE.uiLabel(RYU_STATE.questStatusCard, "MISSOES: DESATIVADAS", UDim2.fromOffset(14, 30), UDim2.new(1, -28, 0, 31), 9, RYU_STATE.COLORS.Text, Enum.Font.GothamMedium)
+RYU_STATE.questStatusLabel.TextWrapped = true
+
+RYU_STATE.claimStatusLabel = RYU_STATE.uiLabel(RYU_STATE.questPage, "AUTO CLAIM VERIFICA DAILY/WEEKLY EM INTERVALOS BAIXOS.", UDim2.fromOffset(5, 0), UDim2.new(1, -12, 0, 24), 8, RYU_STATE.COLORS.Sub, Enum.Font.GothamMedium)
+RYU_STATE.claimStatusLabel.LayoutOrder = 6
+
+RYU_STATE.activeQuestCard = RYU_STATE.makeCard(RYU_STATE.questPage, 7, 82)
+RYU_STATE.uiLabel(RYU_STATE.activeQuestCard, "QUEST ATIVA DETECTADA", UDim2.fromOffset(14, 8), UDim2.new(1, -28, 0, 16), 9, RYU_STATE.COLORS.Sub, Enum.Font.GothamBold)
+RYU_STATE.activeQuestNameLabel = RYU_STATE.uiLabel(RYU_STATE.activeQuestCard, "AGUARDANDO LEITURA DO PAINEL ATIVO", UDim2.fromOffset(14, 29), UDim2.new(1, -28, 0, 20), 10, RYU_STATE.COLORS.Text, Enum.Font.GothamBold)
+RYU_STATE.activeQuestNameLabel.TextWrapped = true
+RYU_STATE.activeQuestProgressLabel = RYU_STATE.uiLabel(RYU_STATE.activeQuestCard, "PROGRESSO: --", UDim2.fromOffset(14, 53), UDim2.new(1, -28, 0, 18), 9, RYU_STATE.COLORS.Sub, Enum.Font.GothamMedium)
+
+-- System page
+RYU_STATE.makeSection(RYU_STATE.systemPage, "SYSTEM & PERFORMANCE", "Ajustes locais, interface e manutencao do cliente.", 1)
+RYU_STATE.antiAfkButton = RYU_STATE.makeControlButton("ANTI-AFK: ON", RYU_STATE.systemPage)
+RYU_STATE.performanceModeButton = RYU_STATE.makeControlButton("DEBLOAT + TELA PRETA: OFF", RYU_STATE.systemPage)
+RYU_STATE.makeControlRow(RYU_STATE.systemPage, 2, "Anti-AFK", "Usa VirtualUser, F13 e fallback de input; tambem escuta Player.Idled.", RYU_STATE.antiAfkButton)
+RYU_STATE.makeControlRow(RYU_STATE.systemPage, 3, "Debloat + Tela Preta", "Desativa efeitos visuais locais e mostra a camada preta RYU.", RYU_STATE.performanceModeButton)
+RYU_STATE.systemInfoCard = RYU_STATE.makeCard(RYU_STATE.systemPage, 4, 128)
+RYU_STATE.uiLabel(RYU_STATE.systemInfoCard, "CONFIGURACOES SALVAS", UDim2.fromOffset(14, 9), UDim2.new(1, -28, 0, 17), 9, RYU_STATE.COLORS.Sub, Enum.Font.GothamBold)
+RYU_STATE.persistenceLabel = RYU_STATE.uiLabel(RYU_STATE.systemInfoCard, "STATUS: " .. tostring(RYU_STATE.persistenceStatus or "READY"), UDim2.fromOffset(14, 32), UDim2.new(1, -28, 0, 16), 10, RYU_STATE.COLORS.Text, Enum.Font.GothamBold)
+RYU_STATE.uiLabel(RYU_STATE.systemInfoCard, "As opcoes ON/OFF e a Chain escolhida ficam no JSON do Real.", UDim2.fromOffset(14, 53), UDim2.new(1, -28, 0, 26), 9, RYU_STATE.COLORS.Sub, Enum.Font.GothamMedium).TextWrapped = true
+RYU_STATE.antiAfkStatusLabel = RYU_STATE.uiLabel(RYU_STATE.systemInfoCard, "ANTI-AFK: AGUARDANDO", UDim2.fromOffset(14, 91), UDim2.new(1, -28, 0, 17), 9, RYU_STATE.COLORS.Text, Enum.Font.GothamBold)
+
+-- Editable timing controls are visible in the HUD; no source editing is required.
+RYU_STATE.makeDelayControl = function(parent, order, title, description, configKey, minimum, maximum)
+    local row = RYU_STATE.makeCard(parent, order, 66)
+    RYU_STATE.uiLabel(row, title, UDim2.fromOffset(12, 8), UDim2.new(1, -110, 0, 18), 9, RYU_STATE.COLORS.Text, Enum.Font.GothamBold)
+    local detail = RYU_STATE.uiLabel(row, description, UDim2.fromOffset(12, 29), UDim2.new(1, -110, 0, 28), 8, RYU_STATE.COLORS.Sub, Enum.Font.GothamMedium)
+    detail.TextWrapped = true
+    detail.TextYAlignment = Enum.TextYAlignment.Top
+    local box = RYU_STATE.uiCreate("TextBox", {
+        Name = "Delay_" .. configKey,
+        AnchorPoint = Vector2.new(1, 0.5),
+        Position = UDim2.new(1, -10, 0.5, 0),
+        Size = UDim2.fromOffset(82, 30),
+        BackgroundColor3 = RYU_STATE.COLORS.Gray,
+        Text = string.format("%.2f", tonumber(RYU_STATE.CONFIG[configKey]) or 1),
+        PlaceholderText = "segundos",
+        TextColor3 = RYU_STATE.COLORS.Text,
+        PlaceholderColor3 = RYU_STATE.COLORS.Sub,
+        TextSize = 10,
+        Font = Enum.Font.GothamBold,
+        ClearTextOnFocus = false,
+        ZIndex = 13,
+    }, row)
+    RYU_STATE.uiRound(box, 8)
+    RYU_STATE.uiStroke(box, RYU_STATE.COLORS.Stroke, 1, 0.25)
+    local connection = box.FocusLost:Connect(function()
+        local parsed = tonumber((box.Text or ""):gsub(",", "."))
+        if not parsed then
+            box.Text = string.format("%.2f", RYU_STATE.CONFIG[configKey] or 1)
+            return
+        end
+        parsed = math.clamp(parsed, minimum, maximum)
+        RYU_STATE.CONFIG[configKey] = parsed
+        box.Text = string.format("%.2f", parsed)
+        saveSettings()
+        setStatus(title .. " ATUALIZADO: " .. tostring(parsed) .. "s", RYU_STATE.COLORS.Green)
+    end)
+    keepConnection(connection)
+    return box
+end
+
+RYU_STATE.delaySection = RYU_STATE.makeSection(RYU_STATE.systemPage, "TEMPOS E INTERVALOS", "Edite os valores aqui; as alteracoes ficam salvas automaticamente.", 5)
+RYU_STATE.delaySection.LayoutOrder = 5
+RYU_STATE.makeDelayControl(RYU_STATE.systemPage, 6, "Atraso do respawn", "Tempo depois que o personagem nasce antes de voltar.", "RESPAWN_DELAY", 0.5, 60)
+RYU_STATE.makeDelayControl(RYU_STATE.systemPage, 7, "Salvar posicao", "Intervalo entre leituras da posicao enquanto vivo.", "POSITION_INTERVAL", 0.15, 10)
+RYU_STATE.makeDelayControl(RYU_STATE.systemPage, 8, "Chain apos retorno", "Espera depois do teleporte antes de abrir o menu.", "CHAIN_AFTER_RETURN_DELAY", 0, 20)
+RYU_STATE.makeDelayControl(RYU_STATE.systemPage, 9, "Abrir menu Chain", "Espera depois de ativar o slot 5.", "CHAIN_MENU_OPEN_DELAY", 0.1, 10)
+RYU_STATE.makeDelayControl(RYU_STATE.systemPage, 10, "Confirmar Chain", "Tempo para conferir se a opcao foi equipada.", "CHAIN_VERIFY_DELAY", 0.1, 10)
+RYU_STATE.makeDelayControl(RYU_STATE.systemPage, 11, "Nova tentativa Chain", "Espera antes de repetir a selecao.", "CHAIN_RETRY_DELAY", 0.1, 20)
+RYU_STATE.makeDelayControl(RYU_STATE.systemPage, 12, "Auto Invisible", "Espera depois do spawn antes de pressionar T.", "AUTO_INVISIBLE_DELAY", 0.1, 30)
+RYU_STATE.makeDelayControl(RYU_STATE.systemPage, 13, "Leitura Auto Quest", "Intervalo de deteccao da quest ativa.", "QUEST_SCAN_INTERVAL", 1, 30)
+RYU_STATE.makeDelayControl(RYU_STATE.systemPage, 14, "Acao de treino Quest", "Pausa minima entre comandos de treino.", "QUEST_TRAIN_ACTION_INTERVAL", 0.2, 10)
+RYU_STATE.makeDelayControl(RYU_STATE.systemPage, 15, "Leitura Auto Area", "Intervalo para detectar a proxima area.", "AUTO_AREA_SCAN_INTERVAL", 0.25, 15)
+RYU_STATE.makeDelayControl(RYU_STATE.systemPage, 16, "Leitura Auto Claim", "Intervalo entre verificacoes Daily/Weekly.", "AUTO_CLAIM_SCAN_INTERVAL", 5, 120)
+RYU_STATE.makeDelayControl(RYU_STATE.systemPage, 17, "Leitura NPC Hunt", "Intervalo de busca de NPCs.", "HUNT_SCAN_INTERVAL", 0.5, 15)
+RYU_STATE.makeDelayControl(RYU_STATE.systemPage, 18, "Ritmo do Auto Hunt (R)", "Intervalo minimo entre acionamentos de Energy Sphere (R).", "HUNT_ATTACK_INTERVAL", 0.25, 3)
+RYU_STATE.makeDelayControl(RYU_STATE.systemPage, 19, "Espera apos abate", "Pausa antes de procurar outro NPC; o Auto Hunt limita a pausa a 1,5 s.", "HUNT_RESPAWN_WAIT", 1, 300)
+
+RYU_STATE.extraDelaySection = RYU_STATE.makeSection(RYU_STATE.systemPage, "AJUSTES AVANCADOS DE TEMPO", "Ajuste fino de Chain, pesos, quests, Anti-AFK e desempenho.", 20)
+RYU_STATE.makeDelayControl(RYU_STATE.systemPage, 21, "Anti-AFK", "Intervalo entre tentativas do watchdog.", "ANTI_AFK_INTERVAL", 30, 45)
+RYU_STATE.makeDelayControl(RYU_STATE.systemPage, 22, "Pausa dos lotes Debloat", "Pausa entre lotes de objetos para reduzir picos.", "DEBLOAT_BATCH_PAUSE", 0.005, 0.5)
+RYU_STATE.makeDelayControl(RYU_STATE.systemPage, 23, "Atualizar Overview", "Intervalo de leitura dos status na tela preta.", "DASHBOARD_REFRESH_INTERVAL", 1, 30)
+RYU_STATE.makeDelayControl(RYU_STATE.systemPage, 24, "Timeout do menu Chain", "Tempo maximo para localizar o seletor.", "CHAIN_MENU_TIMEOUT", 0.5, 15)
+RYU_STATE.makeDelayControl(RYU_STATE.systemPage, 25, "Pressionar tecla Chain", "Duracao do pressionamento da tecla 5.", "CHAIN_KEY_HOLD_DELAY", 0.04, 1)
+RYU_STATE.makeDelayControl(RYU_STATE.systemPage, 26, "Nova tecla Chain", "Pausa antes de reenviar a tecla 5.", "CHAIN_MENU_RETRY_KEY_DELAY", 0.1, 5)
+RYU_STATE.makeDelayControl(RYU_STATE.systemPage, 27, "Verificar menu Chain", "Intervalo entre leituras do menu aberto.", "CHAIN_MENU_POLL_INTERVAL", 0.05, 1)
+RYU_STATE.makeDelayControl(RYU_STATE.systemPage, 28, "Carregar menu Chain", "Tempo extra para a interface aparecer apos lag.", "CHAIN_MENU_RENDER_GRACE", 0.2, 10)
+RYU_STATE.makeDelayControl(RYU_STATE.systemPage, 29, "Confirmar tecla Chain", "Tempo para observar o evento da tecla 5.", "CHAIN_KEY_EVENT_VERIFY_TIMEOUT", 0.05, 3)
+RYU_STATE.makeDelayControl(RYU_STATE.systemPage, 30, "Equipar item Chain", "Tempo maximo para equipar a ferramenta do slot 5.", "CHAIN_TOOL_EQUIP_TIMEOUT", 0.5, 15)
+RYU_STATE.makeDelayControl(RYU_STATE.systemPage, 31, "Repetir Chain", "Intervalo entre tentativas automaticas futuras.", "CHAIN_AUTO_RETRY_INTERVAL", 1, 60)
+RYU_STATE.makeDelayControl(RYU_STATE.systemPage, 32, "Abrir menu de pesos", "Espera depois de abrir o menu da tecla 4.", "WEIGHT_MENU_OPEN_DELAY", 0.1, 10)
+RYU_STATE.makeDelayControl(RYU_STATE.systemPage, 33, "Localizar peso", "Tempo maximo para encontrar o peso desejado.", "WEIGHT_MENU_TIMEOUT", 0.5, 15)
+RYU_STATE.makeDelayControl(RYU_STATE.systemPage, 34, "Acao do peso", "Duracao do acionamento de peso.", "WEIGHT_ACTION_HOLD", 0.05, 2)
+RYU_STATE.makeDelayControl(RYU_STATE.systemPage, 35, "Cooldown Sath", "Tempo minimo entre conversas com Sath.", "QUEST_SATH_COOLDOWN", 1, 60)
+RYU_STATE.makeDelayControl(RYU_STATE.systemPage, 36, "Troca de pagina Quest", "Espera para a pagina Daily/Weekly abrir.", "QUEST_MENU_TRANSITION_DELAY", 0.1, 5)
+RYU_STATE.makeDelayControl(RYU_STATE.systemPage, 37, "Clique Claim", "Pausa entre reivindicacoes de recompensas.", "QUEST_CLAIM_CLICK_DELAY", 0.1, 5)
+RYU_STATE.makeDelayControl(RYU_STATE.systemPage, 38, "Cooldown Claim", "Tempo antes de tentar a mesma recompensa novamente.", "QUEST_CLAIM_BUTTON_COOLDOWN", 1, 60)
+RYU_STATE.makeDelayControl(RYU_STATE.systemPage, 39, "Dialogo Sath", "Espera inicial para a caixa de dialogo aparecer.", "QUEST_DIALOG_START_DELAY", 0.1, 5)
+RYU_STATE.makeDelayControl(RYU_STATE.systemPage, 40, "Avanco dialogo Sath", "Pausa entre avancos das falas.", "QUEST_DIALOG_STEP_DELAY", 0.1, 5)
+RYU_STATE.makeDelayControl(RYU_STATE.systemPage, 41, "Mover ate Sath", "Tempo depois de se aproximar do NPC.", "QUEST_DIALOG_MOVE_DELAY", 0.1, 5)
+RYU_STATE.makeDelayControl(RYU_STATE.systemPage, 42, "Intervalo dos saltos", "Pausa entre saltos para quest de Jump Force.", "QUEST_JUMP_INTERVAL", 0.05, 2)
+RYU_STATE.makeDelayControl(RYU_STATE.systemPage, 43, "Estabilizar ferramenta", "Espera depois de equipar uma ferramenta.", "TOOL_EQUIP_SETTLE_DELAY", 0.05, 3)
+RYU_STATE.makeDelayControl(RYU_STATE.systemPage, 44, "Tentar ferramenta novamente", "Intervalo entre buscas da ferramenta.", "TOOL_EQUIP_RETRY_INTERVAL", 0.05, 3)
+RYU_STATE.makeDelayControl(RYU_STATE.systemPage, 45, "Teste de dano rapido", "Tempo da primeira avaliacao de dano do NPC.", "HUNT_DAMAGE_TEST_FAST", 0.5, 15)
+RYU_STATE.makeDelayControl(RYU_STATE.systemPage, 46, "Teste de dano completo", "Tempo limite total do teste de dano.", "HUNT_DAMAGE_TEST_FULL", 1, 30)
+RYU_STATE.makeDelayControl(RYU_STATE.systemPage, 47, "Aproximar NPC", "Intervalo entre comandos de caminhada ate o alvo.", "HUNT_APPROACH_INTERVAL", 0.25, 10)
+RYU_STATE.makeDelayControl(RYU_STATE.systemPage, 48, "Puxar NPC", "Intervalo entre tentativas de Smart Pull.", "HUNT_PULL_INTERVAL", 0.25, 10)
+RYU_STATE.makeDelayControl(RYU_STATE.systemPage, 49, "Auto Dumbbell", "Intervalo entre ativacoes do treino de FS.", "DUMBBELL_TRAIN_INTERVAL", 1.0, 1.5)
+
+-- Hunt page
+RYU_STATE.huntPage = RYU_STATE.makePage("HUNT")
+RYU_STATE.makeSection(
+    RYU_STATE.huntPage,
+    "NPC HUNT",
+    "R DIRETO • SEM SILENT AIM • SEM TELEPORTE • MIRA NATURAL DO JOGADOR.",
+    1
+)
+RYU_STATE.autoHuntButton = RYU_STATE.makeControlButton("AUTO HUNT: OFF", RYU_STATE.huntPage)
+RYU_STATE.pullNpcButton = RYU_STATE.makeControlButton("TIER 5 • THE BOLT", RYU_STATE.huntPage)
+RYU_STATE.rFixedFarmButton = RYU_STATE.makeControlButton("R FIXO TIER 5: OFF", RYU_STATE.huntPage)
+
+RYU_STATE.huntControlRow = RYU_STATE.makeCard(RYU_STATE.huntPage, 2, 76)
+RYU_STATE.uiLabel(
+    RYU_STATE.huntControlRow,
+    "AUTO HUNT / TIER",
+    UDim2.fromOffset(14, 8),
+    UDim2.new(1, -275, 0, 18),
+    11,
+    RYU_STATE.COLORS.Text,
+    Enum.Font.GothamBold
+)
+local huntControlDescription = RYU_STATE.uiLabel(
+    RYU_STATE.huntControlRow,
+    "Fica no ponto atual e repete R na direcao real da mira. O modo fixo acompanha The Bolt no Tier 5, sem mover o personagem, e liga Auto Dumbbell.",
+    UDim2.fromOffset(14, 31),
+    UDim2.new(1, -275, 0, 32),
+    9,
+    RYU_STATE.COLORS.Sub,
+    Enum.Font.GothamMedium
+)
+huntControlDescription.TextWrapped = true
+huntControlDescription.TextYAlignment = Enum.TextYAlignment.Top
+
+RYU_STATE.autoHuntButton.Parent = RYU_STATE.huntControlRow
+RYU_STATE.autoHuntButton.AnchorPoint = Vector2.new(1, 0.5)
+RYU_STATE.autoHuntButton.Position = UDim2.new(1, -12, 0.5, 0)
+RYU_STATE.autoHuntButton.Size = UDim2.fromOffset(126, 32)
+
+RYU_STATE.pullNpcButton.Parent = RYU_STATE.huntControlRow
+RYU_STATE.pullNpcButton.AnchorPoint = Vector2.new(1, 0.5)
+RYU_STATE.pullNpcButton.Position = UDim2.new(1, -146, 0.5, 0)
+RYU_STATE.pullNpcButton.Size = UDim2.fromOffset(126, 32)
+
+RYU_STATE.makeControlRow(
+    RYU_STATE.huntPage,
+    3,
+    "R FARM FIXO • TIER 5",
+    "Va manualmente para Old Runic, escolha um ponto com todos os The Bolt a frente e ative. O hub registra o ponto, mostra quantos NPCs estao na mira e repete R sem Silent Aim ou teleporte.",
+    RYU_STATE.rFixedFarmButton
+)
+RYU_STATE.huntStatusCard = RYU_STATE.makeCard(RYU_STATE.huntPage, 4, 92)
+RYU_STATE.uiLabel(RYU_STATE.huntStatusCard, "HUNT STATUS", UDim2.fromOffset(14, 8), UDim2.new(1, -28, 0, 16), 9, RYU_STATE.COLORS.Sub, Enum.Font.GothamBold)
+RYU_STATE.huntTargetLabel = RYU_STATE.uiLabel(RYU_STATE.huntStatusCard, "ALVO: NENHUM", UDim2.fromOffset(14, 30), UDim2.new(1, -28, 0, 18), 10, RYU_STATE.COLORS.Text, Enum.Font.GothamBold)
+RYU_STATE.huntDetailLabel = RYU_STATE.uiLabel(RYU_STATE.huntStatusCard, "STATUS: DESATIVADO", UDim2.fromOffset(14, 54), UDim2.new(1, -28, 0, 28), 9, RYU_STATE.COLORS.Sub, Enum.Font.GothamMedium)
+RYU_STATE.huntDetailLabel.TextWrapped = true
+
+-- Sidebar nav buttons
+RYU_STATE.NAV_ITEMS = {
+    {Key = "TREINO", Label = "TRAIN", Number = "01"},
+    {Key = "QUESTS", Label = "QUESTS", Number = "02"},
+    {Key = "HUNT", Label = "HUNT", Number = "03"},
+    {Key = "SISTEMA", Label = "SYSTEM", Number = "04"},
+}
+
+RYU_STATE.switchPage = function(key)
+    if key == "HOME" then
+        key = "TREINO"
+    end
+    RYU_STATE.activePage = key
+    for pageKey, page in pairs(RYU_STATE.pages) do
+        if pageKey == "HOME" then
+            page.Visible = RYU_STATE.blackoutDebloatEnabled == true
+        else
+            page.Visible = pageKey == key
+        end
+    end
+    for navKey, nav in pairs(RYU_STATE.navButtons) do
+        local active = navKey == key
+        nav.Button.BackgroundColor3 = active and Color3.fromRGB(49, 49, 49) or Color3.fromRGB(17, 17, 17)
+        nav.Button.TextColor3 = active and RYU_STATE.COLORS.Text or RYU_STATE.COLORS.Sub
+        nav.Bar.Visible = active
+        nav.Number.TextColor3 = active and Color3.fromRGB(235, 235, 235) or Color3.fromRGB(105, 105, 105)
+    end
+    if key ~= "TREINO" then
+        RYU_STATE.chainDropdown.Visible = false
+    end
+end
+
+-- A drag gesture must not also activate the button underneath the pointer.
+RYU_STATE.dragGestureConsumed = false
+RYU_STATE.dragGestureSerial = 0
+
+local function ignoreClickAfterWindowDrag()
+    return RYU_STATE.dragGestureConsumed == true
+end
+
+for index, item in ipairs(RYU_STATE.NAV_ITEMS) do
+    local navButton = RYU_STATE.uiCreate("TextButton", {
+        Name = "Nav_" .. item.Key,
+        Position = UDim2.fromOffset(7, 43 + (index - 1) * 43),
+        Size = UDim2.new(1, -14, 0, 36),
+        BackgroundColor3 = Color3.fromRGB(17, 17, 17),
+        Text = "   " .. item.Label,
+        TextColor3 = RYU_STATE.COLORS.Sub,
+        TextSize = 9,
+        Font = Enum.Font.GothamBold,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        AutoButtonColor = false,
+        ZIndex = 8,
+    }, RYU_STATE.sidebar)
+    RYU_STATE.uiRound(navButton, 9)
+    local navStroke = RYU_STATE.uiStroke(navButton, Color3.fromRGB(48, 48, 48), 1, 0.45)
+    local bar = RYU_STATE.uiCreate("Frame", {
+        Position = UDim2.fromOffset(5, 8),
+        Size = UDim2.fromOffset(3, 20),
+        BackgroundColor3 = Color3.fromRGB(220, 220, 220),
+        BorderSizePixel = 0,
+        Visible = false,
+        ZIndex = 9,
+    }, navButton)
+    RYU_STATE.uiRound(bar, 3)
+    local numberLabel = RYU_STATE.uiLabel(navButton, item.Number, UDim2.new(1, -30, 0, 0), UDim2.fromOffset(24, 36), 8, Color3.fromRGB(105, 105, 105), Enum.Font.GothamBold, Enum.TextXAlignment.Center)
+    numberLabel.ZIndex = 9
+    RYU_STATE.navButtons[item.Key] = {Button = navButton, Bar = bar, Number = numberLabel, Stroke = navStroke}
+    keepConnection(navButton.MouseButton1Click:Connect(function()
+        if ignoreClickAfterWindowDrag() then return end
+        RYU_STATE.switchPage(item.Key)
+    end))
+    RYU_STATE.uiButtonFX(navButton)
+end
+
+-- Overview is reserved for Black Screen + Debloat mode.
+RYU_STATE.updateOverviewAvailability = function()
+    local showOverview = RYU_STATE.blackoutDebloatEnabled == true
+    if RYU_STATE.homePage then
+        RYU_STATE.homePage.Visible = showOverview
+    end
+    -- Overview has no navigation button; it is permanently embedded in the blackout layer.
+    for index, item in ipairs(RYU_STATE.NAV_ITEMS) do
+        local nav = RYU_STATE.navButtons[item.Key]
+        if nav and nav.Button then
+            nav.Button.Position = UDim2.fromOffset(7, 43 + (index - 1) * 43)
+            nav.Button.Visible = true
+        end
+    end
+    if RYU_STATE.activePage == "HOME" then
+        RYU_STATE.switchPage("TREINO")
+    end
+end
+RYU_STATE.updateOverviewAvailability()
+
+-- Bottom status strip
+RYU_STATE.footerLabel = RYU_STATE.uiLabel(
+    RYU_STATE.window,
+    "DEBLOAT: ON  •  TASK: IDLE  •  CONFIG: READY",
+    UDim2.fromOffset(174, 535),
+    UDim2.new(1, -190, 0, 18),
+    8,
+    RYU_STATE.COLORS.Sub,
+    Enum.Font.GothamMedium
+)
+RYU_STATE.footerLabel.ZIndex = 12
+
+RYU_STATE.statusLabel = RYU_STATE.uiCreate("TextLabel", {
+    Position = UDim2.fromOffset(174, 515),
+    Size = UDim2.new(1, -190, 0, 16),
+    BackgroundTransparency = 1,
+    Text = "STATUS: PRONTO",
+    TextColor3 = RYU_STATE.COLORS.Sub,
+    TextSize = 8,
+    Font = Enum.Font.GothamMedium,
+    TextXAlignment = Enum.TextXAlignment.Left,
+    TextTruncate = Enum.TextTruncate.AtEnd,
+    ZIndex = 12,
+}, RYU_STATE.window)
+
+-- Drag ghost: only an outline moves until mouse/touch is released.
+RYU_STATE.dragGhost = RYU_STATE.uiCreate("Frame", {
+    Name = "RYU_DragGhost",
+    AnchorPoint = RYU_STATE.window.AnchorPoint,
+    Size = RYU_STATE.window.Size,
+    Position = RYU_STATE.window.Position,
+    BackgroundColor3 = Color3.fromRGB(235, 235, 235),
+    BackgroundTransparency = 1,
+    BorderSizePixel = 0,
+    Visible = false,
+    Active = false,
+    ZIndex = 300,
+}, RYU_STATE.gui)
+RYU_STATE.uiRound(RYU_STATE.dragGhost, 24)
+RYU_STATE.dragGhostStroke = RYU_STATE.uiStroke(RYU_STATE.dragGhost, Color3.new(1, 1, 1), 2.5, 1)
+RYU_STATE.applyAshStroke(RYU_STATE.dragGhostStroke, 150)
+RYU_STATE.dragGhostScale = RYU_STATE.uiCreate("UIScale", {Scale = 1}, RYU_STATE.dragGhost)
+
+-- A one-time fit for smaller screens. The GUI does not resize every frame.
+RYU_STATE.viewport = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize or Vector2.new(1280, 720)
+RYU_STATE.fitScale = math.min(
+    1,
+    math.max(0.55, (RYU_STATE.viewport.X - 24) / RYU_STATE.CONFIG.WINDOW_WIDTH),
+    math.max(0.55, (RYU_STATE.viewport.Y - 24) / RYU_STATE.CONFIG.WINDOW_HEIGHT)
+)
+RYU_STATE.windowScale.Scale = 0.94 * RYU_STATE.fitScale
+RYU_STATE.uiTween(RYU_STATE.windowScale, {Scale = RYU_STATE.fitScale}, 0.48, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+
+-- Light UI animation: capped at 5 updates/second and frozen in Black Screen mode.
+RYU_STATE.uiAnimationAccumulator = 0
+keepConnection(RYU_STATE.RunService.Heartbeat:Connect(function(dt)
+    if RYU_STATE.cleaned or RYU_STATE.blackoutDebloatEnabled
+        or not RYU_STATE.window or not RYU_STATE.window.Visible then
+        return
+    end
+
+    RYU_STATE.uiAnimationAccumulator += dt
+    if RYU_STATE.uiAnimationAccumulator < RYU_STATE.CONFIG.UI_ANIMATION_INTERVAL then
+        return
+    end
+    dt = RYU_STATE.uiAnimationAccumulator
+    RYU_STATE.uiAnimationAccumulator = 0
+
+    for _, entry in ipairs(RYU_STATE.uiSpinEntries) do
+        if entry.Gradient and entry.Gradient.Parent then
+            entry.Rotation = (entry.Rotation + dt * entry.Speed) % 360
+            entry.Gradient.Rotation = entry.Rotation
+        end
+    end
+
+    RYU_STATE.uiAshClock = (RYU_STATE.uiAshClock or 0) + dt
+    local windowScale = math.max(RYU_STATE.windowScale.Scale, 0.01)
+    local width = RYU_STATE.window.AbsoluteSize.X / windowScale
+    local height = RYU_STATE.window.AbsoluteSize.Y / windowScale
+
+    for _, particle in ipairs(RYU_STATE.uiAshParticles) do
+        particle.Time += dt
+        if particle.Time > particle.Life then
+            particle.Time = 0
+            particle.X = math.random()
+        end
+        local progress = particle.Time / particle.Life
+        particle.Frame.Position = UDim2.fromOffset(
+            particle.X * width + math.sin(RYU_STATE.uiAshClock + particle.X * 9) * particle.Sway,
+            height - progress * height * 0.78
+        )
+        particle.Frame.BackgroundTransparency = 1 - math.min(progress / 0.15, 1) * (1 - progress) * 0.58
+    end
+
+    RYU_STATE.bottomGlow.BackgroundTransparency = 0.92 + math.sin(RYU_STATE.uiAshClock * 0.6) * 0.02
+end))
+
+-- Small status helpers used by all existing automation systems.
+local function setStatus(message, color)
+    if RYU_STATE.statusLabel and RYU_STATE.statusLabel.Parent then
+        RYU_STATE.statusLabel.Text = "STATUS: " .. tostring(message)
+        RYU_STATE.statusLabel.TextColor3 = color or RYU_STATE.COLORS.Sub
+    end
+end
+
+local function refreshFooter()
+    local debloatText = RYU_STATE.debloatEnabled and "ON" or "OFF"
+    local blackText = RYU_STATE.blackoutDebloatEnabled and "ON" or "OFF"
+    local owner = RYU_STATE.AUTOMATION_MANAGER.GetOwner()
+    RYU_STATE.footerLabel.Text = "DEBLOAT: " .. debloatText .. "  •  PRETO: " .. blackText
+        .. "  •  TASK: " .. tostring(owner) .. "  •  CONFIG: " .. tostring(RYU_STATE.persistenceStatus)
+    if RYU_STATE.persistenceLabel then
+        RYU_STATE.persistenceLabel.Text = "STATUS: " .. tostring(RYU_STATE.persistenceStatus)
+    end
+end
+
+local function refreshToggle(button, label, state)
+    button.Text = label .. ": " .. (state and "ON" or "OFF")
+    button.BackgroundColor3 = state and RYU_STATE.COLORS.Green or RYU_STATE.COLORS.Gray
+end
+
+local function updateAllToggles()
+    refreshToggle(RYU_STATE.respawnButton, "RESPAWN AUTOMATICO", RYU_STATE.enabled)
+    refreshToggle(RYU_STATE.equipButton, "AUTO EQUIP", RYU_STATE.autoEquipEnabled)
+    refreshToggle(RYU_STATE.invisibleButton, "AUTO INVISIBLE", RYU_STATE.autoInvisibleEnabled)
+    refreshToggle(RYU_STATE.antiAfkButton, "ANTI-AFK", RYU_STATE.antiAfkEnabled)
+    refreshToggle(RYU_STATE.chainButton, "AUTO EQUIP CHAIN", RYU_STATE.autoEquipChainEnabled)
+    refreshToggle(RYU_STATE.autoAreaBTButton, "AUTO AREA BT", RYU_STATE.autoAreaBTEnabled)
+    refreshToggle(RYU_STATE.autoAreaFSButton, "AUTO AREA FS", RYU_STATE.autoAreaFSEnabled)
+    refreshToggle(RYU_STATE.autoAreaPsyButton, "AUTO AREA PSY", RYU_STATE.autoAreaPsyEnabled)
+    refreshToggle(RYU_STATE.autoQuestButton, "AUTO QUEST", RYU_STATE.autoQuestEnabled)
+    refreshToggle(RYU_STATE.autoClaimQuestsButton, "AUTO CLAIM", RYU_STATE.autoClaimQuestsEnabled)
+    refreshToggle(RYU_STATE.autoHuntButton, "AUTO HUNT", RYU_STATE.autoHuntEnabled)
+    refreshToggle(RYU_STATE.autoDumbbellButton, "AUTO DUMBBELL", RYU_STATE.autoDumbbellEnabled)
+    refreshToggle(RYU_STATE.rFixedFarmButton, "R FARM TIER 5", RYU_STATE.HUNT and RYU_STATE.HUNT.RStationaryTier5 == true)
+    local tierOptions = RYU_STATE.HUNT_TIER_OPTIONS or {}
+    local selectedHuntTier = math.clamp(math.floor(tonumber(RYU_STATE.HUNT and RYU_STATE.HUNT.SelectedTier) or 5), 4, 10)
+    local selectedHuntProfile = tierOptions[selectedHuntTier]
+    RYU_STATE.pullNpcButton.Text = selectedHuntProfile
+        and ("TIER " .. tostring(selectedHuntTier) .. " • " .. selectedHuntProfile.Name)
+        or ("TIER " .. tostring(selectedHuntTier))
+    RYU_STATE.pullNpcButton.BackgroundColor3 = RYU_STATE.COLORS.Green
+    refreshToggle(RYU_STATE.performanceModeButton, "DEBLOAT + TELA PRETA", RYU_STATE.blackoutDebloatEnabled)
+    refreshToggle(RYU_STATE.deathGrindButton, "DEATH GRIND", RYU_STATE.SMART_TRAINING.DeathGrindEnabled)
+
+    local priorityLabels = {
+        AUTO = "AUTO", BT = "BODY TOUGHNESS", FS = "FIST STRENGTH",
+        PSY = "PSYCHIC POWER", MS = "MOVEMENT SPEED", JF = "JUMP FORCE",
+    }
+    RYU_STATE.questPriorityButton.Text = "PRIORIDADE: " .. (priorityLabels[RYU_STATE.SMART_TRAINING.QuestPriorityMode] or "AUTO")
+
+    local roman = (RYU_STATE.CHAIN_ROMANS or {"I", "II", "III", "IV"})[RYU_STATE.selectedChainLevel] or "I"
+    RYU_STATE.chainSelectButton.Text = "CHAIN " .. roman .. "  v"
+    for level, optionButton in ipairs(RYU_STATE.chainOptionButtons) do
+        optionButton.BackgroundColor3 = (level == RYU_STATE.selectedChainLevel) and RYU_STATE.COLORS.Green or RYU_STATE.COLORS.Gray
+    end
+
+    RYU_STATE.dashboardChainLabel.Text = "CHAIN " .. roman .. " • AUTO EQUIP " .. (RYU_STATE.autoEquipChainEnabled and "ON" or "OFF")
+    RYU_STATE.dashboardTaskLabel.Text = "CONTROLADOR: " .. tostring(RYU_STATE.AUTOMATION_MANAGER.GetOwner())
+    refreshFooter()
+end
+
+-- Minimize / restore: stable v20.8 card behavior; bubble is placed below the pointer.
+RYU_STATE.minimizePointerPosition = nil
+RYU_STATE.bubbleDragArmed = false
+RYU_STATE.bubbleDragMoved = false
+RYU_STATE.bubbleDragStart = nil
+RYU_STATE.bubbleDragTarget = nil
+RYU_STATE.bubbleDragRenderConnection = nil
+
+local function getHudViewportSize()
+    local camera = workspace.CurrentCamera
+    return camera and camera.ViewportSize or Vector2.new(1280, 720)
+end
+
+local function clampBubbleCenter(center)
+    local viewport = getHudViewportSize()
+    local radiusX = RYU_STATE.bubble.AbsoluteSize.X * 0.5
+    local radiusY = RYU_STATE.bubble.AbsoluteSize.Y * 0.5
+    return Vector2.new(
+        math.clamp(center.X, radiusX + 6, math.max(radiusX + 6, viewport.X - radiusX - 6)),
+        math.clamp(center.Y, radiusY + 6, math.max(radiusY + 6, viewport.Y - radiusY - 6))
+    )
+end
+
+local function clampWindowCenter(center)
+    local viewport = getHudViewportSize()
+    local halfWidth = math.min(RYU_STATE.window.AbsoluteSize.X * 0.5, math.max(1, viewport.X * 0.5 - 8))
+    local halfHeight = math.min(RYU_STATE.window.AbsoluteSize.Y * 0.5, math.max(1, viewport.Y * 0.5 - 8))
+    return Vector2.new(
+        math.clamp(center.X, halfWidth + 8, math.max(halfWidth + 8, viewport.X - halfWidth - 8)),
+        math.clamp(center.Y, halfHeight + 8, math.max(halfHeight + 8, viewport.Y - halfHeight - 8))
+    )
+end
+
+keepConnection(RYU_STATE.minimizeButton.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1
+        or input.UserInputType == Enum.UserInputType.Touch then
+        RYU_STATE.minimizePointerPosition = input.Position
+    end
+end))
+
+keepConnection(RYU_STATE.minimizeButton.MouseButton1Click:Connect(function()
+    local pointer = RYU_STATE.minimizePointerPosition
+    RYU_STATE.minimizePointerPosition = nil
+    if pointer then
+        local radiusY = RYU_STATE.bubble.AbsoluteSize.Y * 0.5
+        local target = clampBubbleCenter(Vector2.new(pointer.X, pointer.Y + radiusY + 12))
+        RYU_STATE.bubble.Position = UDim2.fromOffset(target.X, target.Y)
+    else
+        local center = RYU_STATE.window.AbsolutePosition + (RYU_STATE.window.AbsoluteSize * 0.5)
+        local target = clampBubbleCenter(center)
+        RYU_STATE.bubble.Position = UDim2.fromOffset(target.X, target.Y)
+    end
+
+    RYU_STATE.uiTween(RYU_STATE.windowScale, {Scale = RYU_STATE.fitScale * 0.88}, 0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+    task.delay(0.19, function()
+        if RYU_STATE.cleaned then return end
+        RYU_STATE.window.Visible = false
+        RYU_STATE.bubble.Visible = true
+        RYU_STATE.bubbleScale.Scale = 0.72
+        RYU_STATE.uiTween(RYU_STATE.bubbleScale, {Scale = 1}, 0.24, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+    end)
+end))
+
+local function stopBubbleDragSmoothing(snapToTarget)
+    if RYU_STATE.bubbleDragRenderConnection then
+        RYU_STATE.bubbleDragRenderConnection:Disconnect()
+        RYU_STATE.bubbleDragRenderConnection = nil
+    end
+    if snapToTarget and RYU_STATE.bubbleDragTarget then
+        local target = clampBubbleCenter(RYU_STATE.bubbleDragTarget)
+        RYU_STATE.bubble.Position = UDim2.fromOffset(target.X, target.Y)
+    end
+end
+
+keepConnection(RYU_STATE.bubble.InputBegan:Connect(function(input)
+    if input.UserInputType ~= Enum.UserInputType.MouseButton1
+        and input.UserInputType ~= Enum.UserInputType.Touch then
+        return
+    end
+    RYU_STATE.bubbleDragArmed = true
+    RYU_STATE.bubbleDragMoved = false
+    RYU_STATE.bubbleDragStart = input.Position
+    local center = RYU_STATE.bubble.AbsolutePosition + (RYU_STATE.bubble.AbsoluteSize * 0.5)
+    RYU_STATE.bubbleDragTarget = Vector2.new(center.X, center.Y)
+end))
+
+keepConnection(RYU_STATE.UserInputService.InputChanged:Connect(function(input)
+    if not RYU_STATE.bubbleDragArmed then return end
+    if input.UserInputType ~= Enum.UserInputType.MouseMovement
+        and input.UserInputType ~= Enum.UserInputType.Touch then
+        return
+    end
+
+    local delta = input.Position - RYU_STATE.bubbleDragStart
+    if not RYU_STATE.bubbleDragMoved and delta.Magnitude < 6 then return end
+    RYU_STATE.bubbleDragMoved = true
+    local radiusY = RYU_STATE.bubble.AbsoluteSize.Y * 0.5
+    RYU_STATE.bubbleDragTarget = clampBubbleCenter(Vector2.new(input.Position.X, input.Position.Y + radiusY + 12))
+
+    if not RYU_STATE.bubbleDragRenderConnection then
+        RYU_STATE.bubbleDragRenderConnection = RYU_STATE.RunService.RenderStepped:Connect(function(dt)
+            if RYU_STATE.cleaned or not RYU_STATE.bubbleDragArmed or not RYU_STATE.bubble.Visible then
+                stopBubbleDragSmoothing(false)
+                return
+            end
+            local target = RYU_STATE.bubbleDragTarget
+            if not target then return end
+            local current = RYU_STATE.bubble.AbsolutePosition + (RYU_STATE.bubble.AbsoluteSize * 0.5)
+            local alpha = 1 - math.exp(-22 * math.clamp(dt, 0, 0.1))
+            local nextCenter = current:Lerp(target, alpha)
+            RYU_STATE.bubble.Position = UDim2.fromOffset(nextCenter.X, nextCenter.Y)
+        end)
+    end
+end))
+
+keepConnection(RYU_STATE.UserInputService.InputEnded:Connect(function(input)
+    if input.UserInputType ~= Enum.UserInputType.MouseButton1
+        and input.UserInputType ~= Enum.UserInputType.Touch then
+        return
+    end
+    if not RYU_STATE.bubbleDragArmed then return end
+
+    local shouldRestore = not RYU_STATE.bubbleDragMoved
+    RYU_STATE.bubbleDragArmed = false
+    stopBubbleDragSmoothing(true)
+    RYU_STATE.bubbleDragMoved = false
+    RYU_STATE.bubbleDragStart = nil
+    RYU_STATE.bubbleDragTarget = nil
+
+    if shouldRestore then
+        local bubbleCenter = RYU_STATE.bubble.AbsolutePosition + (RYU_STATE.bubble.AbsoluteSize * 0.5)
+        local windowHalfHeight = RYU_STATE.window.AbsoluteSize.Y * 0.5
+        local radiusY = RYU_STATE.bubble.AbsoluteSize.Y * 0.5
+        local targetCenter = clampWindowCenter(Vector2.new(
+            bubbleCenter.X,
+            bubbleCenter.Y + radiusY + windowHalfHeight + 12
+        ))
+        RYU_STATE.window.Position = UDim2.fromOffset(targetCenter.X, targetCenter.Y)
+        RYU_STATE.bubble.Visible = false
+        RYU_STATE.window.Visible = true
+        RYU_STATE.windowScale.Scale = RYU_STATE.fitScale * 0.88
+        RYU_STATE.uiTween(RYU_STATE.windowScale, {Scale = RYU_STATE.fitScale}, 0.3, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+    end
+end))
+
+RYU_STATE.switchPage("TREINO")
+
+--// =====================================================================
+--// DEBLOAT
+--// =====================================================================
+
+RYU_STATE.EFFECT_CLASSES = {
+    ParticleEmitter = true,
+    Trail = true,
+    Beam = true,
+    Smoke = true,
+    Fire = true,
+    Sparkles = true,
+    BloomEffect = true,
+    BlurEffect = true,
+    ColorCorrectionEffect = true,
+    DepthOfFieldEffect = true,
+    SunRaysEffect = true,
+    PointLight = true,
+    SpotLight = true,
+    SurfaceLight = true,
+    Highlight = true,
+    BillboardGui = true,
+    SurfaceGui = true,
+}
+
+local function setSavedVisualProperty(instance, property, value)
+    if not instance then return false end
+
+    local okRead, originalValue = pcall(function()
+        return instance[property]
+    end)
+
+    if not okRead then
+        return false
+    end
+
+    local propertyMap = RYU_STATE.originalVisualProperties[instance]
+    if not propertyMap then
+        propertyMap = {}
+        RYU_STATE.originalVisualProperties[instance] = propertyMap
+    end
+
+    if propertyMap[property] == nil then
+        propertyMap[property] = originalValue
+    end
+
+    local okWrite = pcall(function()
+        instance[property] = value
+    end)
+
+    return okWrite
+end
+
+local function setDebloatProperty(instance, property, value)
+    if RYU_STATE.blackoutDebloatEnabled then
+        return setSavedVisualProperty(instance, property, value)
+    end
+
+    return pcall(function()
+        instance[property] = value
+    end)
+end
+
+local function optimizeInstance(instance)
+    if RYU_STATE.cleaned
+        or (not RYU_STATE.debloatEnabled and not RYU_STATE.blackoutDebloatEnabled)
+        or not instance
+        or (RYU_STATE.blackoutDebloatEnabled and RYU_STATE.renderDisabledByRyu) then
+        return
+    end
+
+    local className = instance.ClassName
+
+    if RYU_STATE.EFFECT_CLASSES[className] then
+        local ok, current = pcall(function()
+            return instance.Enabled
+        end)
+
+        if ok and current then
+            local changed = setDebloatProperty(instance, "Enabled", false)
+            if changed then
+                RYU_STATE.disabledEffects += 1
+            end
+        end
+    end
+
+    if instance:IsA("BasePart") then
+        local ok, current = pcall(function()
+            return instance.CastShadow
+        end)
+
+        if ok and current then
+            local changed = setDebloatProperty(instance, "CastShadow", false)
+            if changed then
+                RYU_STATE.disabledShadows += 1
+            end
+        end
+
+        if RYU_STATE.blackoutDebloatEnabled then
+            setSavedVisualProperty(instance, "LocalTransparencyModifier", 1)
+        end
+    elseif RYU_STATE.blackoutDebloatEnabled and (instance:IsA("Decal") or instance:IsA("Texture")) then
+        setSavedVisualProperty(instance, "Transparency", 1)
+    elseif RYU_STATE.blackoutDebloatEnabled and instance:IsA("Atmosphere") then
+        setSavedVisualProperty(instance, "Density", 0)
+        setSavedVisualProperty(instance, "Haze", 0)
+        setSavedVisualProperty(instance, "Glare", 0)
+    elseif RYU_STATE.blackoutDebloatEnabled and instance:IsA("Clouds") then
+        setSavedVisualProperty(instance, "Cover", 0)
+        setSavedVisualProperty(instance, "Density", 0)
+    elseif RYU_STATE.blackoutDebloatEnabled and instance:IsA("Sky") then
+        setSavedVisualProperty(instance, "CelestialBodiesShown", false)
+        setSavedVisualProperty(instance, "StarCount", 0)
+    elseif RYU_STATE.blackoutDebloatEnabled and (instance:IsA("SelectionBox") or instance:IsA("SelectionSphere")) then
+        setSavedVisualProperty(instance, "Visible", false)
+    end
+end
+
+local function applyEnvironmentDebloat()
+    if not RYU_STATE.blackoutDebloatEnabled then return end
+
+    setSavedVisualProperty(RYU_STATE.Lighting, "GlobalShadows", false)
+    setSavedVisualProperty(RYU_STATE.Lighting, "EnvironmentDiffuseScale", 0)
+    setSavedVisualProperty(RYU_STATE.Lighting, "EnvironmentSpecularScale", 0)
+    setSavedVisualProperty(RYU_STATE.Lighting, "Brightness", 0)
+    setSavedVisualProperty(RYU_STATE.Lighting, "Ambient", Color3.new(0, 0, 0))
+    setSavedVisualProperty(RYU_STATE.Lighting, "OutdoorAmbient", Color3.new(0, 0, 0))
+    setSavedVisualProperty(RYU_STATE.Lighting, "FogColor", Color3.new(0, 0, 0))
+    setSavedVisualProperty(RYU_STATE.Lighting, "FogStart", 0)
+    setSavedVisualProperty(RYU_STATE.Lighting, "FogEnd", 1)
+
+    local terrain = workspace:FindFirstChildOfClass("Terrain")
+    if terrain then
+        setSavedVisualProperty(terrain, "Decoration", false)
+        setSavedVisualProperty(terrain, "WaterWaveSize", 0)
+        setSavedVisualProperty(terrain, "WaterWaveSpeed", 0)
+        setSavedVisualProperty(terrain, "WaterReflectance", 0)
+        setSavedVisualProperty(terrain, "WaterTransparency", 1)
+    end
+end
+
+-- DescendantAdded is queued instead of optimized synchronously, avoiding a burst
+-- of property writes when StreamingEnabled inserts a large group of instances.
+RYU_STATE.enqueueDebloatInstance = function(instance)
+    if RYU_STATE.cleaned or not instance or RYU_STATE.debloatQueued[instance] then
+        return
+    end
+    RYU_STATE.debloatQueued[instance] = true
+    RYU_STATE.debloatQueueTail += 1
+    RYU_STATE.debloatQueue[RYU_STATE.debloatQueueTail] = instance
+
+    if RYU_STATE.debloatQueueRunning then return end
+    RYU_STATE.debloatQueueRunning = true
+
+    task.spawn(function()
+        while not RYU_STATE.cleaned do
+            local processed = 0
+            local limit = math.max(1, RYU_STATE.CONFIG.DEBLOAT_BATCH_SIZE)
+
+            while RYU_STATE.debloatQueueHead <= RYU_STATE.debloatQueueTail
+                and processed < limit
+                and not RYU_STATE.cleaned do
+
+                local queued = RYU_STATE.debloatQueue[RYU_STATE.debloatQueueHead]
+                RYU_STATE.debloatQueue[RYU_STATE.debloatQueueHead] = nil
+                RYU_STATE.debloatQueueHead += 1
+
+                if queued then
+                    RYU_STATE.debloatQueued[queued] = nil
+                    optimizeInstance(queued)
+                end
+                processed += 1
+            end
+
+            if processed == 0 then
+                break
+            end
+
+            task.wait(RYU_STATE.CONFIG.DEBLOAT_BATCH_PAUSE)
+        end
+
+        table.clear(RYU_STATE.debloatQueue)
+        RYU_STATE.debloatQueueHead = 1
+        RYU_STATE.debloatQueueTail = 0
+        RYU_STATE.debloatQueueRunning = false
+    end)
+end
+
+local function scanRoot(root)
+    local stack = root:GetChildren()
+    local processed = 0
+
+    while #stack > 0
+        and not RYU_STATE.cleaned
+        and (RYU_STATE.debloatEnabled or RYU_STATE.blackoutDebloatEnabled)
+        and not (RYU_STATE.blackoutDebloatEnabled and RYU_STATE.renderDisabledByRyu) do
+        local instance = stack[#stack]
+        stack[#stack] = nil
+
+        if instance and instance.Parent then
+            optimizeInstance(instance)
+
+            local ok, children = pcall(function()
+                return instance:GetChildren()
+            end)
+
+            if ok then
+                for _, child in ipairs(children) do
+                    stack[#stack + 1] = child
+                end
+            end
+        end
+
+        processed += 1
+        if processed % RYU_STATE.CONFIG.DEBLOAT_BATCH_SIZE == 0 then
+            task.wait(RYU_STATE.CONFIG.DEBLOAT_BATCH_PAUSE)
+        end
+    end
+end
+
+local function startDebloat()
+    if RYU_STATE.cleaned or (not RYU_STATE.debloatEnabled and not RYU_STATE.blackoutDebloatEnabled) then return end
+
+    if RYU_STATE.blackoutDebloatEnabled then
+        applyEnvironmentDebloat()
+        if RYU_STATE.renderDisabledByRyu then
+            disconnectList(RYU_STATE.debloatConnections)
+            print("[RYU] 3D rendering is disabled; world scan is unnecessary.")
+            return
+        end
+    else
+        pcall(function()
+            workspace.Terrain.Decoration = false
+        end)
+    end
+
+    if #RYU_STATE.debloatConnections == 0 then
+        keepConnection(workspace.DescendantAdded:Connect(RYU_STATE.enqueueDebloatInstance), RYU_STATE.debloatConnections)
+        keepConnection(RYU_STATE.Lighting.DescendantAdded:Connect(RYU_STATE.enqueueDebloatInstance), RYU_STATE.debloatConnections)
+    end
+
+    if RYU_STATE.debloatScanRunning then
+        RYU_STATE.debloatRescanRequested = true
+        return
+    end
+
+    RYU_STATE.debloatScanRunning = true
+    task.spawn(function()
+        repeat
+            RYU_STATE.debloatRescanRequested = false
+            scanRoot(workspace)
+            if RYU_STATE.cleaned then break end
+            scanRoot(RYU_STATE.Lighting)
+        until not RYU_STATE.debloatRescanRequested
+
+        RYU_STATE.debloatScanRunning = false
+        if not RYU_STATE.cleaned then
+            print("[RYU] Debloat scan complete. Effects:", RYU_STATE.disabledEffects, "Shadows:", RYU_STATE.disabledShadows)
+        end
+    end)
+end
+
+local function setPerformanceMode(state, persist)
+    if RYU_STATE.cleaned then return end
+
+    RYU_STATE.blackoutDebloatEnabled = state == true
+
+    if RYU_STATE.blackoutFrame then
+        RYU_STATE.blackoutFrame.Visible = RYU_STATE.blackoutDebloatEnabled
+    end
+    if RYU_STATE.homePage then
+        RYU_STATE.homePage.Visible = RYU_STATE.blackoutDebloatEnabled
+    end
+    if RYU_STATE.blackoutLogo then RYU_STATE.blackoutLogo.Visible = false end
+    if RYU_STATE.blackoutModeLabel then RYU_STATE.blackoutModeLabel.Visible = false end
+
+    if RYU_STATE.bottomGlow then
+        RYU_STATE.bottomGlow.Visible = not RYU_STATE.blackoutDebloatEnabled
+    end
+    for _, particle in ipairs(RYU_STATE.uiAshParticles) do
+        if particle.Frame then
+            particle.Frame.Visible = not RYU_STATE.blackoutDebloatEnabled
+        end
+    end
+
+    if RYU_STATE.updateOverviewAvailability then
+        RYU_STATE.updateOverviewAvailability()
+    end
+
+    if RYU_STATE.blackoutDebloatEnabled then
+        -- Leave the Overview on the black layer and minimize the editable panel.
+        RYU_STATE.homePage.Visible = true
+        RYU_STATE.window.Visible = false
+        RYU_STATE.bubble.Visible = true
+        applyEnvironmentDebloat()
+
+        local ok, err = pcall(function()
+            RYU_STATE.RunService:Set3dRenderingEnabled(false)
+        end)
+
+        RYU_STATE.renderDisabledByRyu = ok
+
+        if ok then
+            disconnectList(RYU_STATE.debloatConnections)
+            print("[RYU] 3D rendering disabled. Scripts/UI remain active where the client permits.")
+        else
+            warn("[RYU] Set3dRenderingEnabled blocked; using local visual fallback:", err)
+        end
+
+        startDebloat()
+        setStatus(
+            RYU_STATE.renderDisabledByRyu and "MODO PRETO: 3D OFF + DEBLOAT" or "MODO PRETO: DEBLOAT LOCAL",
+            RYU_STATE.COLORS.Green
+        )
+    else
+        restore3DRendering()
+
+        if RYU_STATE.activePage == "HOME" then
+            RYU_STATE.switchPage("TREINO")
+        end
+        if RYU_STATE.homePage then RYU_STATE.homePage.Visible = false end
+        if RYU_STATE.updateOverviewAvailability then
+            RYU_STATE.updateOverviewAvailability()
+        end
+
+        task.spawn(function()
+            restoreOriginalVisualProperties()
+            if RYU_STATE.debloatEnabled then
+                startDebloat()
+            end
+        end)
+
+        setStatus("MODO PRETO DESATIVADO", RYU_STATE.COLORS.Sub)
+    end
+
+    if persist then
+        updateAllToggles()
+        saveSettings()
+    end
+end
+
+if RYU_STATE.blackoutDebloatEnabled then
+    setPerformanceMode(true, false)
+elseif RYU_STATE.debloatEnabled then
+    startDebloat()
+end
+
+--// =====================================================================
+--// ANTI-AFK v21.5 VIRTUAL INPUT + TELEPORT DIAGNOSTIC
+--// Proactive 35s watchdog + Player.Idled as a secondary trigger.
+--// Real physical input only works while Roblox is the foreground window.
+--// VirtualUser is attempted as a best-effort fallback, including in background.
+--// =====================================================================
+
+RYU_STATE.antiAfkMetrics = {
+    attempts = 0,
+    lastAttemptAt = 0,
+    lastResult = "AGUARDANDO",
+    watchdogSerial = 0,
+}
+
+RYU_STATE.setAntiAfkStatus = function(message, success)
+    RYU_STATE.antiAfkMetrics.lastResult = message
+
+    if RYU_STATE.antiAfkStatusLabel and RYU_STATE.antiAfkStatusLabel.Parent then
+        RYU_STATE.antiAfkStatusLabel.Text = "ANTI-AFK: " .. message
+        RYU_STATE.antiAfkStatusLabel.TextColor3 = success
+            and RYU_STATE.COLORS.Green
+            or RYU_STATE.COLORS.Sub
+    end
+end
+
+local function sendAntiAfkInput(idleTime, trigger)
+    if RYU_STATE.cleaned or not RYU_STATE.antiAfkEnabled or RYU_STATE.antiAfkBusy then
+        return
+    end
+
+    local now = os.clock()
+    if now - (RYU_STATE.antiAfkMetrics.lastAttemptAt or 0) < 8 then
+        return
+    end
+
+    RYU_STATE.antiAfkBusy = true
+    RYU_STATE.antiAfkMetrics.lastAttemptAt = now
+    RYU_STATE.antiAfkMetrics.attempts += 1
+
+    task.spawn(function()
+        local workerOk, workerError = pcall(function()
+            local focusKnown = type(RYU_STATE.isRbxActive) == "function"
+            local isForeground = false
+            if focusKnown then
+                local focusOk, focusResult = pcall(RYU_STATE.isRbxActive)
+                isForeground = focusOk and focusResult == true
+            end
+
+            local mousePosition = Vector2.new(400, 300)
+            pcall(function()
+                mousePosition = RYU_STATE.UserInputService:GetMouseLocation()
+            end)
+
+            local inputSent = false
+            local route = ""
+
+            -- VirtualUser is the primary idle-reset path. Try both the one-shot
+            -- click and an explicit down/up pair because clients/executors differ.
+            if RYU_STATE.VirtualUser then
+                local clickOk = pcall(function()
+                    RYU_STATE.VirtualUser:CaptureController()
+                    RYU_STATE.VirtualUser:ClickButton2(mousePosition)
+                end)
+                local holdCaptureOk = pcall(function()
+                    RYU_STATE.VirtualUser:CaptureController()
+                end)
+                local camera = workspace.CurrentCamera
+                local cameraCFrame = camera and camera.CFrame or CFrame.new()
+                local holdDownOk = pcall(function()
+                    RYU_STATE.VirtualUser:Button2Down(mousePosition, cameraCFrame)
+                end)
+                task.wait(0.04)
+                local holdUpOk = pcall(function()
+                    RYU_STATE.VirtualUser:Button2Up(mousePosition, cameraCFrame)
+                end)
+                local holdOk = holdCaptureOk and holdDownOk and holdUpOk
+                if clickOk or holdOk then
+                    inputSent = true
+                    route = clickOk and holdOk and "VIRTUALUSER CLICK + DOWN/UP"
+                        or (clickOk and "VIRTUALUSER CLICK" or "VIRTUALUSER DOWN/UP")
+                end
+            end
+
+            -- If VirtualUser is unavailable or errors, try a neutral F13 virtual key.
+            local f13Key
+            local f13EnumOk = pcall(function()
+                f13Key = Enum.KeyCode.F13
+            end)
+            if not inputSent and f13EnumOk and f13Key then
+                local serviceOk, virtualInputManager = pcall(function()
+                    return game:GetService("VirtualInputManager")
+                end)
+                if serviceOk and virtualInputManager then
+                    local sendOk = pcall(function()
+                        virtualInputManager:SendKeyEvent(true, f13Key, false, game)
+                        task.wait(0.05)
+                        virtualInputManager:SendKeyEvent(false, f13Key, false, game)
+                    end)
+                    if sendOk then
+                        inputSent = true
+                        route = "F13 VIRTUAL"
+                    end
+                end
+            end
+
+            -- Executor keyboard APIs are used only when Roblox owns the foreground window.
+            if not inputSent and isForeground and type(RYU_STATE.keyPress) == "function"
+                and type(keyRelease) == "function" then
+                local downOk, downResult = pcall(RYU_STATE.keyPress, 0x7C) -- VK_F13
+                if downOk and downResult ~= false then
+                    task.wait(0.05)
+                    local upOk, upResult = pcall(keyRelease, 0x7C)
+                    pcall(keyRelease, 0x7C)
+                    if upOk and upResult ~= false then
+                        inputSent = true
+                        route = "F13 EXECUTOR"
+                    end
+                else
+                    pcall(keyRelease, 0x7C)
+                end
+            end
+
+            -- Final foreground fallback: move one pixel and return to the same point.
+            if not inputSent and isForeground and type(RYU_STATE.mouseMoveRel) == "function" then
+                local firstOk, firstResult = pcall(RYU_STATE.mouseMoveRel, 1, 0)
+                task.wait(0.04)
+                local secondOk, secondResult = pcall(RYU_STATE.mouseMoveRel, -1, 0)
+                if firstOk and firstResult ~= false and secondOk and secondResult ~= false then
+                    inputSent = true
+                    route = "MOUSE WIGGLE"
+                end
+            end
+
+            local focusLabel = isForeground and "FOREGROUND"
+                or (focusKnown and "BACKGROUND" or "FOCUS API AUSENTE")
+            if inputSent then
+                RYU_STATE.setAntiAfkStatus("TENTATIVA " .. route .. " • " .. focusLabel, false)
+            elseif focusKnown and not isForeground then
+                RYU_STATE.setAntiAfkStatus("ROBLOX EM SEGUNDO PLANO • NENHUM INPUT ACEITO", false)
+            else
+                RYU_STATE.setAntiAfkStatus("FALHA NAS APIS DE INPUT • " .. focusLabel, false)
+            end
+
+            print(string.format(
+                "[RYU] Anti-AFK #%d | trigger=%s | idle=%.0fs | focus=%s | route=%s | apiAccepted=%s",
+                RYU_STATE.antiAfkMetrics.attempts,
+                tostring(trigger or "Idled"),
+                tonumber(idleTime) or 0,
+                focusLabel,
+                route ~= "" and route or "NONE",
+                inputSent and "yes" or "no"
+            ))
+        end)
+
+        if not workerOk then
+            RYU_STATE.setAntiAfkStatus("ERRO: " .. tostring(workerError), false)
+            warn("[RYU] Anti-AFK worker error:", workerError)
+        end
+
+        RYU_STATE.antiAfkBusy = false
+    end)
+end
+
+local function startAntiAfk()
+    if RYU_STATE.cleaned or not RYU_STATE.antiAfkEnabled then
+        return
+    end
+
+    if not RYU_STATE.antiAfkConnection then
+        RYU_STATE.antiAfkConnection = RYU_STATE.player.Idled:Connect(function(idleTime)
+            sendAntiAfkInput(idleTime, "Player.Idled")
+        end)
+    end
+
+    -- Separate watchdog: do not wait for the first Idled event (~2 minutes).
+    RYU_STATE.antiAfkMetrics.watchdogSerial += 1
+    local watchdogToken = RYU_STATE.antiAfkMetrics.watchdogSerial
+    local interval = math.max(30, tonumber(RYU_STATE.CONFIG.ANTI_AFK_INTERVAL) or 35)
+
+    task.spawn(function()
+        while not RYU_STATE.cleaned
+            and RYU_STATE.antiAfkEnabled
+            and watchdogToken == RYU_STATE.antiAfkMetrics.watchdogSerial do
+
+            task.wait(interval)
+
+            if RYU_STATE.cleaned
+                or not RYU_STATE.antiAfkEnabled
+                or watchdogToken ~= RYU_STATE.antiAfkMetrics.watchdogSerial then
+                break
+            end
+
+            sendAntiAfkInput(0, "Watchdog " .. tostring(interval) .. "s")
+        end
+    end)
+
+    RYU_STATE.setAntiAfkStatus(
+        "WATCHDOG ARMADO • IDLED + INPUT VIRTUAL • " .. tostring(interval) .. "s",
+        true
+    )
+    print("[RYU] Anti-AFK VirtualUser/F13 + Player.Idled + watchdog enabled. Interval:", interval)
+end
+
+local function stopAntiAfk()
+    RYU_STATE.antiAfkMetrics.watchdogSerial += 1
+
+    if RYU_STATE.antiAfkConnection then
+        pcall(function()
+            RYU_STATE.antiAfkConnection:Disconnect()
+        end)
+        RYU_STATE.antiAfkConnection = nil
+    end
+
+    RYU_STATE.setAntiAfkStatus("DESATIVADO", false)
+    print("[RYU] Anti-AFK VirtualUser/F13 + Player.Idled + watchdog disabled.")
+end
+
+if RYU_STATE.antiAfkEnabled then
+    startAntiAfk()
+else
+    RYU_STATE.setAntiAfkStatus("DESATIVADO", false)
+end
+
+-- Track server teleports initiated by the game/platform. The hub has no
+-- TeleportService call of its own; this event identifies external transitions.
+pcall(function()
+    local teleportSignal = RYU_STATE.player.OnTeleport
+    if teleportSignal then
+        keepConnection(teleportSignal:Connect(function(state, placeId, spawnName)
+            local stateText = tostring(state)
+            print(string.format(
+                "[RYU] Player.OnTeleport | state=%s | placeId=%s | spawn=%s",
+                stateText,
+                tostring(placeId),
+                tostring(spawnName)
+            ))
+            if stateText:find("RequestedFromServer") or stateText:find("Started")
+                or stateText:find("WaitingForServer") or stateText:find("InProgress") then
+                RYU_STATE.setAntiAfkStatus("TELEPORTE INICIADO PELO JOGO/PLATAFORMA", false)
+            elseif stateText:find("Failed") then
+                RYU_STATE.setAntiAfkStatus("TELEPORTE FALHOU • VER CONSOLE", false)
+            end
+        end))
+    end
+end)
+
+--// =====================================================================
+--// AUTO INVISIBLE
+--// Presses T once per character spawn while enabled.
+--// =====================================================================
+
+local function scheduleAutoInvisible(character, humanoid)
+    if RYU_STATE.cleaned or not RYU_STATE.autoInvisibleEnabled then return end
+    if RYU_STATE.invisibleCharacterDone == character then return end
+
+    RYU_STATE.invisibleScheduleSerial += 1
+    local serial = RYU_STATE.invisibleScheduleSerial
+
+    task.delay(RYU_STATE.CONFIG.AUTO_INVISIBLE_DELAY, function()
+        if RYU_STATE.cleaned
+            or not RYU_STATE.autoInvisibleEnabled
+            or serial ~= RYU_STATE.invisibleScheduleSerial
+            or RYU_STATE.player.Character ~= character
+            or not humanoid
+            or humanoid.Health <= 0 then
+            return
+        end
+
+        local active = true
+        if type(RYU_STATE.isRbxActive) == "function" then
+            local ok, result = pcall(RYU_STATE.isRbxActive)
+            active = ok and result == true
+        end
+
+        if not active then
+            warn("[RYU] Auto Invisible skipped: Roblox is not the foreground window.")
+            return
+        end
+
+        if type(RYU_STATE.keyPress) ~= "function" or type(keyRelease) ~= "function" then
+            warn("[RYU] Auto Invisible unavailable: Real keypress/keyrelease APIs missing.")
+            return
+        end
+
+        local pressOk = pcall(RYU_STATE.keyPress, 0x54)
+        task.wait(RYU_STATE.CONFIG.AUTO_INVISIBLE_KEY_HOLD)
+        local releaseOk = pcall(keyRelease, 0x54)
+
+        if pressOk and releaseOk then
+            RYU_STATE.invisibleCharacterDone = character
+            setStatus("AUTO INVISIBLE: T PRESSED", RYU_STATE.COLORS.Green)
+            print("[RYU] Auto Invisible: T pressed.")
+        else
+            warn("[RYU] Auto Invisible key input failed.")
+        end
+    end)
+end
+
+--// =====================================================================
+--// TOOL DETECTION / EQUIP
+--// =====================================================================
+
+local function getEquippedToolName(character)
+    if not character then return nil end
+
+    for _, child in ipairs(character:GetChildren()) do
+        if child:IsA("Tool") then
+            return child.Name
+        end
+    end
+
+    return nil
+end
+
+local function findToolByName(character, toolName)
+    if not toolName then return nil end
+
+    if character then
+        for _, child in ipairs(character:GetChildren()) do
+            if child:IsA("Tool") and child.Name == toolName then
+                return child
+            end
+        end
+    end
+
+    local backpack = RYU_STATE.player:FindFirstChildOfClass("Backpack")
+    if backpack then
+        for _, child in ipairs(backpack:GetChildren()) do
+            if child:IsA("Tool") and child.Name == toolName then
+                return child
+            end
+        end
+    end
+
+    return nil
+end
+
+local function equipSavedTool(character, toolName)
+    if not RYU_STATE.autoEquipEnabled or not toolName then
+        return false
+    end
+
+    local humanoid = character:FindFirstChildOfClass("Humanoid")
+    if not humanoid then return false end
+
+    local deadline = os.clock() + 10
+
+    while not RYU_STATE.cleaned
+        and RYU_STATE.autoEquipEnabled
+        and RYU_STATE.player.Character == character
+        and humanoid.Health > 0
+        and os.clock() < deadline do
+
+        local tool = findToolByName(character, toolName)
+
+        if tool then
+            local ok = pcall(function()
+                humanoid:EquipTool(tool)
+            end)
+
+            if ok then
+                task.wait(RYU_STATE.CONFIG.TOOL_EQUIP_SETTLE_DELAY)
+                if tool.Parent == character then
+                    RYU_STATE.lastEquippedToolName = toolName
+                    return true
+                end
+            end
+        end
+
+        task.wait(0.25)
+    end
+
+    return false
+end
+
+--// =====================================================================
+--// MENU-BASED AUTO EQUIP CHAIN I-IV
+--// O slot 5 e localizado pelo ToolTip exato. Primeiro tentamos Humanoid:EquipTool + Tool:Activate,
+--// que nao depende da janela estar em foco. A tecla fisica 5 fica como fallback em primeiro plano.
+--// =====================================================================
+
+RYU_STATE.CHAIN_ROMANS = {"I", "II", "III", "IV"}
+
+local function getChainLevelFromText(value)
+    if type(value) ~= "string" or value == "" then
+        return nil
+    end
+
+    -- SPTS labels are plural: "Chains I", "Chains II", etc.
+    -- Normalize whitespace/Unicode, then match a complete label token so
+    -- Chain I can never be confused with Chain II/III/IV.
+    local text = string.lower(value)
+        :gsub("Ⅳ", "iv")
+        :gsub("Ⅲ", "iii")
+        :gsub("Ⅱ", "ii")
+        :gsub("Ⅰ", "i")
+        :gsub("[%c]", " ")
+        :gsub("%s+", " ")
+        :gsub("^%s+", "")
+        :gsub("%s+$", "")
+
+    local function containsWholeLabel(label)
+        local first = 1
+        while true do
+            local a, b = text:find(label, first, true)
+            if not a then
+                return false
+            end
+
+            local before = a > 1 and text:sub(a - 1, a - 1) or ""
+            local after = b < #text and text:sub(b + 1, b + 1) or ""
+            local beforeIsWord = before ~= "" and before:match("[%w]") ~= nil
+            local afterIsWord = after ~= "" and after:match("[%w]") ~= nil
+
+            if not beforeIsWord and not afterIsWord then
+                return true
+            end
+
+            first = b + 1
+        end
+    end
+
+    for level = 4, 1, -1 do
+        local roman = string.lower(RYU_STATE.CHAIN_ROMANS[level])
+        local labels = {
+            "chains " .. roman,
+            "chain " .. roman,
+            "chains" .. roman,
+            "chain" .. roman,
+            "chains " .. tostring(level),
+            "chain " .. tostring(level),
+            "chains" .. tostring(level),
+            "chain" .. tostring(level),
+        }
+
+        for _, label in ipairs(labels) do
+            if containsWholeLabel(label) then
+                return level
+            end
+        end
+    end
+
+    -- Exact compact instance names, e.g. ChainsIButton / Chain3Option.
+    local compact = text:gsub("[^%w]", "")
+    local compactNames = {
+        chainsi = 1, chaini = 1, chains1 = 1, chain1 = 1,
+        chainsii = 2, chainii = 2, chains2 = 2, chain2 = 2,
+        chainsiii = 3, chainiii = 3, chains3 = 3, chain3 = 3,
+        chainsiv = 4, chainiv = 4, chains4 = 4, chain4 = 4,
+    }
+
+    if compactNames[compact] then
+        return compactNames[compact]
+    end
+
+    for name, level in pairs(compactNames) do
+        if compact:sub(1, #name) == name then
+            local suffix = compact:sub(#name + 1)
+            if suffix == "button" or suffix == "option" or suffix == "item"
+                or suffix == "slot" or suffix == "entry" or suffix == "select" then
+                return level
+            end
+        end
+    end
+
+    return nil
+end
+
+local function getDirectChainLevelFromGuiObject(object)
+    if not object then
+        return nil
+    end
+
+    -- Never parse every descendant as one string: a parent panel containing
+    -- all four options would always resolve to the first/highest Roman label.
+    local ownName = object.Name or ""
+    local level = getChainLevelFromText(ownName)
+    if level then
+        return level
+    end
+
+    if object:IsA("TextButton") or object:IsA("TextLabel") or object:IsA("TextBox") then
+        level = getChainLevelFromText(object.Text or "")
+        if level then
+            return level
+        end
+    end
+
+    -- SPTS uses a button with a direct child TextLabel for the visible
+    -- captions "Chains I" through "Chains IV".
+    for _, child in ipairs(object:GetChildren()) do
+        if child:IsA("TextButton") or child:IsA("TextLabel") or child:IsA("TextBox") then
+            level = getChainLevelFromText(child.Text or "")
+            if level then
+                return level
+            end
+        end
+    end
+
+    return nil
+end
+
+local function isGuiVisible(object)
+    if not object or not object:IsA("GuiObject") then
+        return false
+    end
+
+    local current = object
+    while current do
+        if current:IsA("GuiObject") and not current.Visible then
+            return false
+        end
+        if current:IsA("LayerCollector") and not current.Enabled then
+            return false
+        end
+        current = current.Parent
+    end
+
+    local ok, size = pcall(function()
+        return object.AbsoluteSize
+    end)
+
+    return ok and size.X > 0 and size.Y > 0
+end
+
+local function isGuiTreeVisible(object)
+    if not object or not object:IsA("GuiObject") then
+        return false
+    end
+
+    local current = object
+    while current do
+        if current:IsA("GuiObject") and not current.Visible then
+            return false
+        end
+        if current:IsA("LayerCollector") and not current.Enabled then
+            return false
+        end
+        current = current.Parent
+    end
+
+    return true
+end
+
+-- Short-lived hierarchy snapshots avoid rebuilding large descendant arrays
+-- for each stat/quest lookup. Instance properties (Text/Value) are still read live.
+RYU_STATE.descendantSnapshotCache = setmetatable({}, {__mode = "k"})
+RYU_STATE.getCachedDescendants = function(root, ttl)
+    if not root then return {} end
+
+    local now = os.clock()
+    local cache = RYU_STATE.descendantSnapshotCache[root]
+    local maxAge = math.max(0.05, tonumber(ttl) or 0.5)
+    if cache and cache.Items and now - cache.At <= maxAge then
+        return cache.Items
+    end
+
+    local ok, descendants = pcall(function()
+        return root:GetDescendants()
+    end)
+    if not ok or type(descendants) ~= "table" then
+        return {}
+    end
+
+    RYU_STATE.descendantSnapshotCache[root] = {At = now, Items = descendants}
+    return descendants
+end
+
+local function collectGuiText(object)
+    local parts = {object.Name or ""}
+
+    if object:IsA("TextButton") or object:IsA("TextLabel") or object:IsA("TextBox") then
+        table.insert(parts, object.Text or "")
+    end
+
+    for _, descendant in ipairs(RYU_STATE.getCachedDescendants(object, 0.20)) do
+        if descendant:IsA("GuiObject") then
+            table.insert(parts, descendant.Name or "")
+        end
+        if descendant:IsA("TextLabel") or descendant:IsA("TextButton") or descendant:IsA("TextBox") then
+            table.insert(parts, descendant.Text or "")
+        end
+    end
+
+    return table.concat(parts, " ")
+end
+
+local function getAncestorGuiText(object, root)
+    local parts = {}
+    local current = object.Parent
+
+    while current and current ~= root do
+        table.insert(parts, current.Name or "")
+        if current:IsA("TextButton") or current:IsA("TextLabel") or current:IsA("TextBox") then
+            table.insert(parts, current.Text or "")
+        end
+        current = current.Parent
+    end
+
+    table.insert(parts, collectGuiText(object))
+    return table.concat(parts, " ")
+end
+
+local function getGameGuiRoots()
+    local roots = {}
+    local okPlayerGui, playerGui = pcall(function()
+        return RYU_STATE.player:FindFirstChildOfClass("PlayerGui")
+    end)
+
+    if okPlayerGui and playerGui then
+        table.insert(roots, playerGui)
+    end
+
+    local okCoreGui, coreGui = pcall(function()
+        return game:GetService("CoreGui")
+    end)
+
+    if okCoreGui and coreGui then
+        table.insert(roots, coreGui)
+    end
+
+    return roots
+end
+
+--// Chain picker can be rendered as a BillboardGui/SurfaceGui attached to
+--// the BT-area world model instead of living under PlayerGui. Cache those
+--// roots once, and track newly-created world GUIs without rescanning the
+--// entire Workspace on every poll.
+RYU_STATE.chainWorldGuiCache = {}
+RYU_STATE.chainWorldGuiCacheBuilt = false
+RYU_STATE.chainWorldGuiCacheBuilding = false
+
+keepConnection(workspace.DescendantAdded:Connect(function(instance)
+    if instance:IsA("BillboardGui") or instance:IsA("SurfaceGui") then
+        RYU_STATE.chainWorldGuiCache[instance] = true
+    end
+end))
+
+local function buildChainWorldGuiCache()
+    if RYU_STATE.chainWorldGuiCacheBuilt or RYU_STATE.chainWorldGuiCacheBuilding then
+        while RYU_STATE.chainWorldGuiCacheBuilding and not RYU_STATE.cleaned do
+            task.wait(0.05)
+        end
+        return
+    end
+
+    RYU_STATE.chainWorldGuiCacheBuilding = true
+
+    local ok, descendants = pcall(function()
+        return workspace:GetDescendants()
+    end)
+
+    if ok and type(descendants) == "table" then
+        for index, instance in ipairs(descendants) do
+            if instance:IsA("BillboardGui") or instance:IsA("SurfaceGui") then
+                RYU_STATE.chainWorldGuiCache[instance] = true
+            end
+
+            -- Yield in batches: the Workspace tree is traversed once only.
+            if index % 700 == 0 then
+                task.wait()
+                if RYU_STATE.cleaned then break end
+            end
+        end
+    else
+        warn("[RYU] Could not enumerate world GUI roots; PlayerGui/CoreGui scanning remains enabled.")
+    end
+
+    RYU_STATE.chainWorldGuiCacheBuilding = false
+    RYU_STATE.chainWorldGuiCacheBuilt = true
+end
+
+local function getChainGuiRoots()
+    local roots = getGameGuiRoots()
+
+    buildChainWorldGuiCache()
+
+    for instance in pairs(RYU_STATE.chainWorldGuiCache) do
+        if instance and instance.Parent then
+            table.insert(roots, instance)
+        else
+            RYU_STATE.chainWorldGuiCache[instance] = nil
+        end
+    end
+
+    return roots
+end
+
+local function findChainActivationTool()
+    local containers = {}
+    if RYU_STATE.player.Character then
+        table.insert(containers, RYU_STATE.player.Character)
+    end
+
+    local backpack = RYU_STATE.player:FindFirstChildOfClass("Backpack")
+    if backpack then
+        table.insert(containers, backpack)
+    end
+
+    local expected = string.lower(RYU_STATE.CONFIG.CHAIN_TOOL_TIP or "")
+        :gsub("%s+", " ")
+        :gsub("^%s+", "")
+        :gsub("%s+$", "")
+
+    for _, container in ipairs(containers) do
+        for _, child in ipairs(container:GetChildren()) do
+            if child:IsA("Tool") then
+                local normalizedName = string.lower(tostring(child.Name or ""))
+                    :gsub("%s+", " ")
+                    :gsub("^%s+", "")
+                    :gsub("%s+$", "")
+
+                local ok, toolTip = pcall(function()
+                    return child.ToolTip
+                end)
+
+                local normalizedTip = ok and string.lower(tostring(toolTip or ""))
+                    :gsub("%s+", " ")
+                    :gsub("^%s+", "")
+                    :gsub("%s+$", "") or ""
+
+                -- The text supplied in the screenshot may be stored as Tool.Name
+                -- or Tool.ToolTip depending on the SPTS build. Accept both.
+                local nameMatch = expected ~= "" and (
+                    normalizedName == expected
+                    or normalizedName:find(expected, 1, true) ~= nil
+                )
+                local tipMatch = expected ~= "" and (
+                    normalizedTip == expected
+                    or normalizedTip:find(expected, 1, true) ~= nil
+                )
+
+                if nameMatch or tipMatch then
+                    print(string.format(
+                        "[RYU] Tool do slot 5 identificado: Name=%s | ToolTip=%s | Container=%s",
+                        tostring(child.Name),
+                        tostring(toolTip),
+                        container.Name
+                    ))
+                    return child
+                end
+            end
+        end
+    end
+
+    return nil
+end
+
+local function getQuestGuiRoots()
+    local ok, playerGui = pcall(function()
+        return RYU_STATE.player:FindFirstChildOfClass("PlayerGui")
+    end)
+
+    if ok and playerGui then
+        return {playerGui}
+    end
+
+    return {}
+end
+
+local function collectChainMenuTargets()
+    local targets = {}
+
+    for _, root in ipairs(getChainGuiRoots()) do
+        local ok, descendants = true, RYU_STATE.getCachedDescendants(root, 0.35)
+
+        if ok then
+            -- Pass 1: direct button caption/name or a direct caption child.
+            -- Do not parse the complete descendant tree of a container.
+            for _, object in ipairs(descendants) do
+                if object:IsA("GuiButton")
+                    and not (RYU_STATE.gui and object:IsDescendantOf(RYU_STATE.gui))
+                    and isGuiVisible(object) then
+
+                    local level = getDirectChainLevelFromGuiObject(object)
+                    if level and not targets[level] then
+                        targets[level] = object
+                    end
+                end
+            end
+
+            -- Pass 2: match the actual visible TextLabel caption, then climb
+            -- to its nearest clickable ancestor. This handles ImageButtons.
+            for _, object in ipairs(descendants) do
+                if object:IsA("TextLabel")
+                    and not (RYU_STATE.gui and object:IsDescendantOf(RYU_STATE.gui))
+                    and isGuiVisible(object) then
+
+                    local level = getChainLevelFromText(object.Text or "")
+                    if level and not targets[level] then
+                        local target = object
+                        local parent = object.Parent
+
+                        while parent and parent ~= root do
+                            if parent:IsA("GuiButton") and isGuiVisible(parent) then
+                                target = parent
+                                break
+                            end
+                            parent = parent.Parent
+                        end
+
+                        targets[level] = target
+                    end
+                end
+            end
+        end
+    end
+
+    return targets
+end
+
+local function findChainMenuTarget(level)
+    level = math.clamp(tonumber(level) or 1, 1, 4)
+    local targets = collectChainMenuTargets()
+    return targets[level]
+end
+
+local function scanChainMenuState(level)
+    level = math.clamp(tonumber(level) or 1, 1, 4)
+
+    -- One GUI traversal per poll discovers all four options. The previous
+    -- implementation rescanned the complete GUI tree once per Chain level.
+    local targets = collectChainMenuTargets()
+    local target = targets[level]
+
+    if target then
+        return {
+            IsOpen = true,
+            Target = target,
+            Targets = targets,
+            Container = target.Parent,
+            Source = "EXACT_SPTS_CHAINS_LABEL",
+        }
+    end
+
+    for otherLevel = 1, 4 do
+        if otherLevel ~= level and targets[otherLevel] then
+            return {
+                IsOpen = true,
+                Target = nil,
+                Targets = targets,
+                Container = targets[otherLevel].Parent,
+                Source = "EXACT_SPTS_CHAIN_PICKER_OTHER_OPTION",
+            }
+        end
+    end
+
+    return {
+        IsOpen = false,
+        Target = nil,
+        Targets = targets,
+        Container = nil,
+        Source = nil,
+    }
+end
+
+--// ABERTURA DO MENU DE CHAINS SEM DEPENDER DO TECLADO FISICO
+--// Primeiro usa o Tool real do slot 5 encontrado pelo ToolTip.
+--// Humanoid:EquipTool reproduz a selecao do item da hotbar; Tool:Activate
+--// tenta acionar o item diretamente. Isso evita depender do foco da janela.
+local function isRobloxWindowActive()
+    -- Sem a API de foco do Real, nao presumimos que o Roblox esteja ativo.
+    -- Isso evita mandar 5/cliques para outro programa aberto no Windows.
+    if type(RYU_STATE.isRbxActive) ~= "function" then
+        return false
+    end
+
+    local ok, active = pcall(RYU_STATE.isRbxActive)
+    return ok and active == true
+end
+
+local function waitForPickerAfterToolAction(character, timeout)
+    local deadline = os.clock() + math.max(0, timeout or RYU_STATE.CONFIG.CHAIN_MENU_TIMEOUT)
+
+    repeat
+        if RYU_STATE.cleaned or not RYU_STATE.autoEquipChainEnabled or RYU_STATE.player.Character ~= character then
+            return false, nil, "abertura cancelada"
+        end
+
+        local humanoid = character:FindFirstChildOfClass("Humanoid")
+        if not humanoid or humanoid.Health <= 0 then
+            return false, nil, "personagem nao esta vivo"
+        end
+
+        local state = scanChainMenuState(RYU_STATE.selectedChainLevel)
+        if state.IsOpen then
+            return true, state, "menu aberto pelo Tool do slot 5"
+        end
+
+        task.wait(math.max(0.08, RYU_STATE.CONFIG.CHAIN_MENU_POLL_INTERVAL or 0.15))
+    until os.clock() >= deadline
+
+    return false, nil, "menu nao apareceu depois de ativar o Tool"
+end
+
+local function openChainPickerThroughTool(character)
+    local tool = findChainActivationTool()
+    if not tool then
+        return false, nil, "Tool do slot 5 nao encontrado pelo ToolTip"
+    end
+
+    local humanoid = character:FindFirstChildOfClass("Humanoid")
+    if not humanoid or humanoid.Health <= 0 then
+        return false, nil, "Humanoid indisponivel"
+    end
+
+    print(string.format(
+        "[RYU] Abrindo Chains pelo Tool: Name=%s | ToolTip=%s | Parent=%s",
+        tostring(tool.Name),
+        tostring(tool.ToolTip),
+        tool.Parent and tool.Parent:GetFullName() or "nil"
+    ))
+
+    -- Equipping the Tool is the background-safe equivalent of selecting slot 5.
+    if tool.Parent ~= character then
+        local backpack = RYU_STATE.player:FindFirstChildOfClass("Backpack")
+        if not backpack or tool.Parent ~= backpack then
+            return false, nil, "Tool do slot 5 nao esta no Character nem na Backpack"
+        end
+
+        local equipOK, equipError = pcall(function()
+            humanoid:EquipTool(tool)
+        end)
+
+        if not equipOK then
+            return false, nil, "Humanoid:EquipTool falhou: " .. tostring(equipError)
+        end
+
+        local equipDeadline = os.clock() + RYU_STATE.CONFIG.CHAIN_TOOL_EQUIP_TIMEOUT
+        while not RYU_STATE.cleaned
+            and RYU_STATE.autoEquipChainEnabled
+            and RYU_STATE.player.Character == character
+            and tool.Parent ~= character
+            and os.clock() < equipDeadline do
+            task.wait(0.1)
+        end
+
+        if tool.Parent ~= character then
+            return false, nil, "Tool nao foi equipado pelo Humanoid"
+        end
+    end
+
+    -- Some SPTS builds open the picker on Equipped; check before activating,
+    -- because activating an already-open toggle could close it.
+    local equipRenderWait = math.max(
+        RYU_STATE.CONFIG.CHAIN_MENU_OPEN_DELAY,
+        RYU_STATE.CONFIG.CHAIN_MENU_OPEN_DELAY + RYU_STATE.CONFIG.CHAIN_MENU_RENDER_GRACE
+    )
+    local alreadyOpen, currentState = waitForPickerAfterToolAction(
+        character,
+        equipRenderWait
+    )
+    if alreadyOpen then
+        return true, currentState, "menu abriu ao equipar o Tool"
+    end
+
+    if not tool.Enabled then
+        return false, nil, "Tool do slot 5 esta desativado"
+    end
+
+    -- Tool:Activate is an engine method, not a physical keyboard event.
+    -- It can run even when the Roblox window does not have keyboard focus.
+    local activated, activationError = pcall(function()
+        tool:Activate()
+    end)
+
+    if not activated then
+        return false, nil, "Tool:Activate falhou: " .. tostring(activationError)
+    end
+
+    print("[RYU] Tool:Activate executado; aguardando o menu de Chains.")
+    return waitForPickerAfterToolAction(character, RYU_STATE.CONFIG.CHAIN_MENU_TIMEOUT)
+end
+
+local function findAnyVisibleChainMenuOption()
+    for level = 1, 4 do
+        local target = findChainMenuTarget(level)
+        if target and isGuiVisible(target) then
+            return target
+        end
+    end
+
+    return nil
+end
+
+local function hasChainSelectedMarker(target)
+    if not target then
+        return false
+    end
+
+    local markerText = string.lower(collectGuiText(target))
+    if markerText:find("equipped", 1, true)
+        or markerText:find("selected", 1, true)
+        or markerText:find("✓", 1, true)
+        or markerText:find("✔", 1, true)
+        or markerText:find("☑", 1, true) then
+        return true
+    end
+
+    local function hasMarkerAttribute(instance)
+        local ok, attributes = pcall(function()
+            return instance:GetAttributes()
+        end)
+        if not ok then
+            return false
+        end
+
+        for key, value in pairs(attributes) do
+            local name = string.lower(tostring(key))
+            if (name:find("selected", 1, true)
+                or name:find("equipped", 1, true)
+                or name == "active") and value == true then
+                return true
+            end
+        end
+
+        return false
+    end
+
+    if hasMarkerAttribute(target) then
+        return true
+    end
+
+    for _, descendant in ipairs(target:GetDescendants()) do
+        local name = string.lower(descendant.Name or "")
+        if (name:find("selected", 1, true)
+            or name:find("equipped", 1, true)
+            or name:find("check", 1, true))
+            and descendant:IsA("GuiObject")
+            and isGuiVisible(descendant) then
+            return true
+        end
+
+        if hasMarkerAttribute(descendant) then
+            return true
+        end
+    end
+
+    return false
+end
+
+local function clickChainMenuTarget(target)
+    if not target or not isGuiVisible(target) then
+        return false, "target not visible"
+    end
+
+    if target:IsA("GuiButton") and type(RYU_STATE.fireSignal) == "function" then
+        local signalNames = {"Activated", "MouseButton1Click"}
+
+        for _, signalName in ipairs(signalNames) do
+            local okSignal, signal = pcall(function()
+                return target[signalName]
+            end)
+
+            if okSignal and signal then
+                local hasConnections = false
+
+                if type(RYU_STATE.getConnections) == "function" then
+                    local okConnections, signalConnections = pcall(RYU_STATE.getConnections, signal)
+                    hasConnections = okConnections
+                        and type(signalConnections) == "table"
+                        and #signalConnections > 0
+                end
+
+                -- firesignal is the background-capable route. Attempt it even
+                -- when getconnections reports zero; some executor versions do
+                -- not expose every engine-side listener. The selection verifier
+                -- below checks whether the game UI actually changed.
+                local fired = pcall(RYU_STATE.fireSignal, signal)
+                if fired then
+                    print("[RYU] Tentativa de acionar botao Chain por firesignal:", signalName,
+                        "| listeners visiveis:", hasConnections)
+                    return true
+                end
+            end
+        end
+    end
+
+    -- Physical mouse input only works when Roblox is the foreground window.
+    -- In the background/minimized case, only the direct firesignal route above
+    -- is safe; never send clicks to whichever other application has focus.
+    if not isRobloxWindowActive() then
+        return false, "Roblox esta em segundo plano e o Real nao tem firesignal funcional para este botao"
+    end
+
+    -- Physical click fallback using Real's mouse APIs (foreground only).
+    if type(RYU_STATE.mouseMoveAbs) == "function" and type(mouse1Click) == "function" then
+        local okPosition, position, size = pcall(function()
+            return target.AbsolutePosition, target.AbsoluteSize
+        end)
+
+        if okPosition then
+            local x = position.X + (size.X / 2)
+            local y = position.Y + (size.Y / 2)
+            local moved = pcall(RYU_STATE.mouseMoveAbs, x, y)
+            if moved then
+                task.wait(0.08)
+                local clicked = pcall(mouse1Click)
+                if clicked then
+                    return true
+                end
+            end
+        end
+    end
+
+    return false, "no supported GUI click method"
+end
+
+local function pressChainMenuKey()
+    if not isRobloxWindowActive() then
+        setStatus("ROBLOX PRECISA ESTAR EM PRIMEIRO PLANO", RYU_STATE.COLORS.Amber)
+        return false, "Roblox nao esta em primeiro plano ou o Real nao confirmou o foco"
+    end
+
+    local baseline = RYU_STATE.chainFiveInputSerial
+
+    local chainTool = findChainActivationTool()
+    if chainTool then
+        print(string.format(
+            "[RYU] Chain trigger Tool detected: Name=%s | ToolTip=%s | Parent=%s",
+            tostring(chainTool.Name),
+            tostring(chainTool.ToolTip),
+            chainTool.Parent and chainTool.Parent:GetFullName() or "nil"
+        ))
+    else
+        warn("[RYU] Chain trigger ToolTip not found; continuing with configured hotkey 5.")
+    end
+
+    -- Prefer a real key-down/key-up interval. If this route errors, fall back
+    -- to keyclick rather than considering a failed API call successful.
+    if type(RYU_STATE.keyPress) == "function" and type(keyRelease) == "function" then
+        local downOk, downError = pcall(RYU_STATE.keyPress, RYU_STATE.CONFIG.CHAIN_MENU_KEYCODE)
+        if downOk then
+            task.wait(math.max(0.04, RYU_STATE.CONFIG.CHAIN_KEY_HOLD_DELAY or 0.12))
+            local upOk, upError = pcall(keyRelease, RYU_STATE.CONFIG.CHAIN_MENU_KEYCODE)
+            if upOk then
+                return true, "keypress/keyrelease sent", baseline
+            end
+            pcall(keyRelease, RYU_STATE.CONFIG.CHAIN_MENU_KEYCODE)
+            warn("[RYU] Chain key release failed:", upError)
+        else
+            pcall(keyRelease, RYU_STATE.CONFIG.CHAIN_MENU_KEYCODE)
+            warn("[RYU] Chain keypress failed:", downError)
+        end
+    end
+
+    if type(RYU_STATE.keyClick) == "function" then
+        local ok, err = pcall(RYU_STATE.keyClick, RYU_STATE.CONFIG.CHAIN_MENU_KEYCODE)
+        if ok then
+            return true, "keyclick sent", baseline
+        end
+        return false, tostring(err), baseline
+    end
+
+    return false, "Real key input APIs unavailable", baseline
+end
+
+local function waitForChainKeyEvent(inputBaseline, timeout)
+    if inputBaseline == nil then
+        return false
+    end
+
+    local deadline = os.clock() + math.max(0, timeout or 0)
+
+    while not RYU_STATE.cleaned
+        and RYU_STATE.chainFiveInputSerial <= inputBaseline
+        and os.clock() < deadline do
+        task.wait(0.05)
+    end
+
+    return RYU_STATE.chainFiveInputSerial > inputBaseline
+end
+
+local function waitForChainMenuOpen(character, timeout)
+    local deadline = os.clock() + math.max(0, timeout or RYU_STATE.CONFIG.CHAIN_MENU_TIMEOUT)
+
+    repeat
+        if RYU_STATE.cleaned or not RYU_STATE.autoEquipChainEnabled or RYU_STATE.player.Character ~= character then
+            return false, nil, "menu check cancelled"
+        end
+
+        local humanoid = character:FindFirstChildOfClass("Humanoid")
+        if not humanoid or humanoid.Health <= 0 then
+            return false, nil, "character is not alive"
+        end
+
+        local state = scanChainMenuState(RYU_STATE.selectedChainLevel)
+        if state.IsOpen then
+            return true, state, "Chain picker detected"
+        end
+
+        task.wait(math.max(0.05, RYU_STATE.CONFIG.CHAIN_MENU_POLL_INTERVAL or 0.15))
+    until os.clock() >= deadline
+
+    return false, nil, "Chain picker did not appear after key 5"
+end
+
+local function openChainMenuWithConfirmation(character)
+    -- If the picker is already open, do not toggle it closed.
+    local currentState = scanChainMenuState(RYU_STATE.selectedChainLevel)
+    if currentState.IsOpen then
+        return true, currentState, "Chain picker ja estava aberto"
+    end
+
+    if RYU_STATE.cleaned or not RYU_STATE.autoEquipChainEnabled or RYU_STATE.player.Character ~= character then
+        return false, nil, "abertura do menu cancelada"
+    end
+
+    -- PRIMARY ROUTE: equip and activate the actual hotbar Tool by its exact
+    -- tooltip. This route does not depend on UserInputService or window focus.
+    local toolOpened, toolState, toolReason = openChainPickerThroughTool(character)
+    if toolOpened then
+        print("[RYU] Chain picker aberto pelo Tool do slot 5.")
+        return true, toolState, toolReason
+    end
+
+    warn("[RYU] Metodo direto pelo Tool nao abriu o menu:", toolReason)
+
+    -- FALLBACK: physical key 5 is used only when Roblox is the active window.
+    -- Official Roblox input events do not receive hardware input while minimized.
+    if not isRobloxWindowActive() then
+        local reason = "Roblox minimizado/fora de foco; metodo direto do Tool falhou. Tecla 5 fisica foi ignorada."
+        setStatus("EM SEGUNDO PLANO • FALHA AO ABRIR CHAIN", RYU_STATE.COLORS.Amber)
+        warn("[RYU] " .. reason)
+        return false, nil, reason
+    end
+
+    local maxOpenAttempts = math.max(1, math.floor(RYU_STATE.CONFIG.CHAIN_MENU_OPEN_ATTEMPTS or 2))
+    local lastReason = toolReason or "menu nao detectado"
+
+    for attempt = 1, maxOpenAttempts do
+        if RYU_STATE.cleaned or not RYU_STATE.autoEquipChainEnabled or RYU_STATE.player.Character ~= character then
+            return false, nil, "abertura do menu cancelada"
+        end
+
+        currentState = scanChainMenuState(RYU_STATE.selectedChainLevel)
+        if currentState.IsOpen then
+            return true, currentState, "Chain picker detectado antes da repeticao"
+        end
+
+        setStatus(
+            attempt == 1 and "ABRINDO MENU CHAIN..." or "MENU FECHADO • TENTANDO NOVAMENTE...",
+            RYU_STATE.COLORS.Amber
+        )
+
+        print(string.format("[RYU] Tentativa de tecla 5 %d/%d", attempt, maxOpenAttempts))
+        local sent, sendReason, inputBaseline = pressChainMenuKey()
+        if not sent then
+            lastReason = sendReason or "falha ao enviar tecla 5"
+            warn("[RYU] Tecla 5 falhou:", lastReason)
+        end
+
+        local waitStarted = os.clock()
+        local openDelay = math.max(0, RYU_STATE.CONFIG.CHAIN_MENU_OPEN_DELAY or 1)
+        local eventWait = math.min(
+            math.max(0, RYU_STATE.CONFIG.CHAIN_KEY_EVENT_VERIFY_TIMEOUT or 0.45),
+            openDelay
+        )
+        local inputObserved = waitForChainKeyEvent(inputBaseline, eventWait)
+
+        local remaining = openDelay - (os.clock() - waitStarted)
+        if remaining > 0 then
+            task.wait(remaining)
+        end
+
+        local opened, state, openReason = waitForChainMenuOpen(
+            character,
+            RYU_STATE.CONFIG.CHAIN_MENU_TIMEOUT
+        )
+
+        if opened then
+            print("[RYU] Menu Chain aberto e detectado pela tecla 5.")
+            return true, state, openReason
+        end
+
+        lastReason = openReason or lastReason
+        inputObserved = inputObserved or (inputBaseline ~= nil
+            and RYU_STATE.chainFiveInputSerial > inputBaseline)
+
+        if inputObserved then
+            print("[RYU] Roblox recebeu 5; aguardando a interface terminar de carregar.")
+            local openedLate, lateState, lateReason = waitForChainMenuOpen(
+                character,
+                RYU_STATE.CONFIG.CHAIN_MENU_RENDER_GRACE
+            )
+            if openedLate then
+                return true, lateState, lateReason
+            end
+            lastReason = lateReason or lastReason
+        else
+            print("[RYU] Evento da tecla 5 nao foi observado.")
+        end
+
+        if attempt < maxOpenAttempts then
+            task.wait(math.max(0, RYU_STATE.CONFIG.CHAIN_MENU_RETRY_KEY_DELAY or 0.65))
+        end
+    end
+
+    return false, nil, lastReason
+end
+
+local function verifyChainSelection(character, selectedLevel, clickedTarget)
+    local deadline = os.clock() + math.max(0, RYU_STATE.CONFIG.CHAIN_VERIFY_DELAY)
+    local closedSamples = 0
+
+    while not RYU_STATE.cleaned
+        and RYU_STATE.autoEquipChainEnabled
+        and RYU_STATE.player.Character == character
+        and os.clock() < deadline do
+
+        local menuState = scanChainMenuState(selectedLevel)
+        local currentTarget = menuState.Target
+
+        if currentTarget and hasChainSelectedMarker(currentTarget) then
+            return true, "selected marker detected"
+        end
+
+        -- A successful selection normally closes the SPTS picker. Require
+        -- two consecutive closed samples; a single missed frame is not enough.
+        if not menuState.IsOpen then
+            closedSamples += 1
+            if closedSamples >= 2 then
+                return true, "Chain menu closed after selection"
+            end
+        else
+            closedSamples = 0
+        end
+
+        task.wait(0.12)
+    end
+
+    if RYU_STATE.cleaned or not RYU_STATE.autoEquipChainEnabled or RYU_STATE.player.Character ~= character then
+        return false, "selection verification cancelled"
+    end
+
+    -- Keep the clicked target referenced until verification finishes. This
+    -- also allows the caller to report a failure rather than treating a
+    -- successful executor click as proof that the game equipped the Chain.
+    if clickedTarget and not clickedTarget.Parent then
+        local finalState = scanChainMenuState(selectedLevel)
+        if not finalState.IsOpen then
+            return true, "Chain menu target removed after selection"
+        end
+    end
+
+    return false, "Chain selection was not confirmed by the game UI"
+end
+
+local function equipSelectedChainFromMenu(character, forceOpenMenu)
+    if RYU_STATE.cleaned or not RYU_STATE.autoEquipChainEnabled or not character then
+        return false, nil, "Auto Equip Chain is disabled"
+    end
+
+    if RYU_STATE.player.Character ~= character then
+        return false, nil, "character changed"
+    end
+
+    local humanoid = character:FindFirstChildOfClass("Humanoid")
+    if not humanoid or humanoid.Health <= 0 then
+        return false, nil, "character is not alive"
+    end
+
+    local selectedLevel = math.clamp(RYU_STATE.selectedChainLevel, 1, 4)
+    local selectedRoman = RYU_STATE.CHAIN_ROMANS[selectedLevel]
+
+    -- Explicitly confirm the slot-5 picker opened before searching/clicking.
+    -- If the frame hitch swallowed the first input, openChainMenuWithConfirmation
+    -- sends 5 once more only after confirming that the menu is still closed.
+    local menuOpened, menuState, openReason = openChainMenuWithConfirmation(character)
+    if not menuOpened then
+        warn("[RYU] Chain picker did not open:", openReason)
+        return false, nil, openReason
+    end
+
+    local target = menuState and menuState.Target or findChainMenuTarget(selectedLevel)
+    local deadline = os.clock() + RYU_STATE.CONFIG.CHAIN_MENU_TIMEOUT
+
+    while not RYU_STATE.cleaned
+        and RYU_STATE.autoEquipChainEnabled
+        and RYU_STATE.player.Character == character
+        and humanoid.Health > 0
+        and os.clock() < deadline do
+
+        local menuStateNow = scanChainMenuState(selectedLevel)
+        if not menuStateNow.IsOpen then
+            -- The picker disappeared before the intended Chain could be
+            -- selected. Stop this attempt; the outer retry will reopen it.
+            return false, nil, "Chain picker closed before option selection"
+        end
+
+        target = menuStateNow.Target
+
+        if target then
+            setStatus("SELECIONANDO CHAIN " .. selectedRoman .. "...", RYU_STATE.COLORS.Amber)
+
+            local targetText = ""
+            pcall(function()
+                targetText = collectGuiText(target)
+            end)
+            print(string.format(
+                "[RYU] Chain target: requested=%s source=%s object=%s layoutOrder=%s localText=%s",
+                selectedRoman,
+                tostring(menuStateNow.Source),
+                target:GetFullName(),
+                tostring(target.LayoutOrder),
+                targetText
+            ))
+
+            local clicked, clickError = clickChainMenuTarget(target)
+            if not clicked then
+                warn("[RYU] Chain menu click failed:", clickError)
+                return false, nil, clickError or "click failed"
+            end
+
+            task.wait(0.08)
+
+            local verified, verifyReason = verifyChainSelection(
+                character,
+                selectedLevel,
+                target
+            )
+
+            if verified then
+                print("[RYU] Chain " .. selectedRoman .. " selection confirmed:", verifyReason)
+                return true, "Chain " .. selectedRoman, verifyReason
+            end
+
+            warn("[RYU] Chain " .. selectedRoman .. " click was not confirmed:", verifyReason)
+            return false, nil, verifyReason
+        end
+
+        task.wait(0.15)
+    end
+
+    warn("[RYU] Chain " .. selectedRoman .. " was not found in the visible slot-5 menu.")
+    print("[RYU] Visible menu text candidates:")
+
+    local printed = 0
+    for _, root in ipairs(getChainGuiRoots()) do
+        for _, object in ipairs(root:GetDescendants()) do
+            if (object:IsA("TextButton") or object:IsA("TextLabel"))
+                and not (RYU_STATE.gui and object:IsDescendantOf(RYU_STATE.gui))
+                and isGuiVisible(object) then
+                local text = object.Text
+                local combined = string.lower((object.Name or "") .. " " .. (text or ""))
+                local fullName = string.lower(object:GetFullName())
+                if text and text ~= "" and (combined:find("chain", 1, true)
+                    or combined:find("weight", 1, true)
+                    or combined:find("dumbbell", 1, true)
+                    or fullName:find("chain", 1, true)
+                    or fullName:find("weight", 1, true)) then
+                    print("[RYU GUI]", object:GetFullName(), "=>", text)
+                    printed += 1
+                    if printed >= 40 then
+                        break
+                    end
+                end
+            end
+        end
+        if printed >= 30 then break end
+    end
+
+    return false, nil, "Chain option not found before menu timeout"
+end
+
+local function equipSelectedChainWithRetry(character, forceOpenMenu)
+    local maxAttempts = math.max(1, math.floor(RYU_STATE.CONFIG.CHAIN_MAX_ATTEMPTS or 2))
+    local lastReason = "unknown failure"
+
+    for attempt = 1, maxAttempts do
+        if RYU_STATE.cleaned
+            or not RYU_STATE.autoEquipChainEnabled
+            or RYU_STATE.player.Character ~= character then
+            return false, nil, "retry cancelled"
+        end
+
+        if attempt > 1 then
+            setStatus(
+                "CHAIN NAO CONFIRMADA • TENTATIVA " .. attempt .. "/" .. maxAttempts,
+                RYU_STATE.COLORS.Amber
+            )
+            print("[RYU] Retrying Chain selection:", attempt, "of", maxAttempts)
+            task.wait(math.max(0, RYU_STATE.CONFIG.CHAIN_RETRY_DELAY))
+
+            -- Before another 5 input, inspect the real picker state. The
+            -- selection function will reuse it if open, or press 5 if closed.
+            local state = scanChainMenuState(RYU_STATE.selectedChainLevel)
+            print("[RYU] Retry pre-check: Chain menu", state.IsOpen and "OPEN" or "CLOSED")
+        end
+
+        local callOk, equipped, chainName, reason = pcall(
+            equipSelectedChainFromMenu,
+            character,
+            attempt == 1 and forceOpenMenu or false
+        )
+
+        if not callOk then
+            lastReason = tostring(equipped)
+            warn("[RYU] Chain selection attempt " .. attempt .. " errored:", equipped)
+        elseif equipped then
+            return true, chainName, reason
+        else
+            lastReason = reason or "selection was not confirmed"
+        end
+    end
+
+    return false, nil, lastReason
+end
+
+local function scheduleAutoEquipChain(character, delaySeconds)
+    if not RYU_STATE.autoEquipChainEnabled or not character or RYU_STATE.chainEquipBusy or RYU_STATE.AUTOMATION_MANAGER.ChainEquipScheduled then
+        return false
+    end
+
+    if os.clock() - RYU_STATE.AUTOMATION_MANAGER.LastChainAutoAttemptAt < (RYU_STATE.CONFIG.CHAIN_AUTO_RETRY_INTERVAL or 8) then
+        return false
+    end
+
+    RYU_STATE.chainSelectionReady = false
+    RYU_STATE.AUTOMATION_MANAGER.ChainEquipScheduled = true
+    RYU_STATE.AUTOMATION_MANAGER.LastChainAutoAttemptAt = os.clock()
+    RYU_STATE.chainEquipScheduleSerial += 1
+    local scheduleSerial = RYU_STATE.chainEquipScheduleSerial
+
+    task.delay(delaySeconds or 1, function()
+        if RYU_STATE.cleaned
+            or not RYU_STATE.autoEquipChainEnabled
+            or scheduleSerial ~= RYU_STATE.chainEquipScheduleSerial
+            or RYU_STATE.player.Character ~= character then
+            if scheduleSerial == RYU_STATE.chainEquipScheduleSerial then
+                RYU_STATE.AUTOMATION_MANAGER.ChainEquipScheduled = false
+            end
+            return
+        end
+
+        RYU_STATE.AUTOMATION_MANAGER.ChainEquipScheduled = false
+        if RYU_STATE.chainEquipBusy then
+            return
+        end
+
+        RYU_STATE.chainEquipBusy = true
+        local callOk, equipped, chainName = pcall(equipSelectedChainWithRetry, character, false)
+        RYU_STATE.chainEquipBusy = false
+
+        if RYU_STATE.cleaned or scheduleSerial ~= RYU_STATE.chainEquipScheduleSerial
+            or RYU_STATE.player.Character ~= character then
+            return
+        end
+
+        if not callOk then
+            RYU_STATE.chainSelectionReady = false
+            warn("[RYU] Auto Equip Chain error:", equipped)
+            setStatus("ERRO AO EQUIPAR CHAIN", RYU_STATE.COLORS.Accent)
+            return
+        end
+
+        RYU_STATE.chainSelectionReady = equipped == true
+
+        if equipped then
+            RYU_STATE.AUTOMATION_MANAGER.ChainAutoEquippedLevel = RYU_STATE.selectedChainLevel
+            setStatus("CHAIN EQUIPADA: " .. tostring(chainName), RYU_STATE.COLORS.Green)
+        else
+            RYU_STATE.AUTOMATION_MANAGER.ChainAutoEquippedLevel = nil
+            setStatus("CHAIN NAO CONFIRMADA • NOVA TENTATIVA EM ALGUNS SEGUNDOS", RYU_STATE.COLORS.Amber)
+            warn("[RYU] Auto Equip Chain not confirmed; will retry after cooldown.")
+        end
+    end)
+
+    return true
+end
+
+--// =====================================================================
+--// STAT READER + AUTOMATIC TRAINING AREA PROGRESSION
+--// Requirements refreshed from the SPTS Wiki (Dec 1, 2026).
+--// Body Toughness thresholds depend on the selected Chain I-IV.
+--// Psychic Power has 10 areas, through Crescent Moon.
+--// =====================================================================
+
+RYU_STATE.STAT_SUFFIX_POWERS = {
+    [""] = 0,
+    K = 3, M = 6, B = 9, T = 12,
+    QA = 15, QI = 18, SX = 21, SP = 24,
+    OC = 27, NO = 30, DC = 33, UD = 36, DD = 39,
+}
+
+local function parseStatNumber(raw)
+    if type(raw) == "number" then
+        if raw == raw and raw ~= math.huge and raw ~= -math.huge then
+            return raw
+        end
+        return nil
+    end
+
+    if type(raw) ~= "string" then
+        return nil
+    end
+
+    local upper = raw:upper():gsub("_", " ")
+    local numericPart, suffix = upper:match("([%+%-]?%d[%d%.,]*)%s*([A-Z]*)")
+    if not numericPart then
+        return nil
+    end
+
+    if numericPart:find(",", 1, true) and numericPart:find(".", 1, true) then
+        local lastComma = numericPart:match(".*(),") or 0
+        local lastDot = numericPart:match(".*()%.%d*") or 0
+        if lastComma > lastDot then
+            numericPart = numericPart:gsub("%.", ""):gsub(",", ".")
+        else
+            numericPart = numericPart:gsub(",", "")
+        end
+    elseif numericPart:find(",", 1, true) then
+        local commaCount = select(2, numericPart:gsub(",", ""))
+        local tail = numericPart:match(",(%d+)$")
+        if (suffix ~= "" and commaCount == 1) or (tail and #tail <= 2) then
+            -- Abbreviated stats commonly use a comma as the decimal mark
+            -- in Portuguese, e.g. 1,232Qa = 1.232 quadrillion.
+            numericPart = numericPart:gsub(",", ".")
+        else
+            numericPart = numericPart:gsub(",", "")
+        end
+    end
+
+    local number = tonumber(numericPart)
+    if not number then
+        return nil
+    end
+
+    local power = RYU_STATE.STAT_SUFFIX_POWERS[(suffix or ""):gsub("%s", "")]
+    if power == nil then
+        return number
+    end
+
+    return number * (10 ^ power)
+end
+
+local function normalizeStatName(value)
+    return tostring(value or ""):lower():gsub("[^%w]", "")
+end
+
+RYU_STATE.STAT_ALIASES = {
+    FS = {"fiststrength", "fist", "fs"},
+    BT = {"bodytoughness", "bodytough", "bt"},
+    PSY = {"psychicpower", "psychic", "psy", "pp"},
+    MS = {"movementspeed", "movespeed", "ms"},
+    JF = {"jumpforce", "jumppower", "jump", "jf"},
+}
+
+local function nameMatchesStat(name, statKey)
+    local normalized = normalizeStatName(name)
+    for _, alias in ipairs(RYU_STATE.STAT_ALIASES[statKey]) do
+        if normalized == alias or (#alias > 2 and normalized:find(alias, 1, true)) then
+            return true
+        end
+    end
+    return false
+end
+
+local function readValueObject(object)
+    if object:IsA("NumberValue") or object:IsA("IntValue") then
+        return tonumber(object.Value)
+    elseif object:IsA("StringValue") then
+        return parseStatNumber(object.Value)
+    end
+    return nil
+end
+
+local function readPlayerStatValue(statKey)
+    local containerNames = {"leaderstats", "Stats", "Data", "PlayerStats", "Values", "PlayerData"}
+
+    -- First: named numeric/string values in the common stat containers.
+    for _, containerName in ipairs(containerNames) do
+        local container = RYU_STATE.player:FindFirstChild(containerName)
+        if container then
+            for _, object in ipairs(RYU_STATE.getCachedDescendants(container, 0.75)) do
+                if nameMatchesStat(object.Name, statKey) then
+                    local value = readValueObject(object)
+                    if value ~= nil then
+                        return value
+                    end
+                end
+            end
+        end
+    end
+
+    -- Second: player attributes.
+    for attributeName, attributeValue in pairs(RYU_STATE.player:GetAttributes()) do
+        if nameMatchesStat(attributeName, statKey) then
+            local value = parseStatNumber(attributeValue)
+            if value ~= nil then
+                return value
+            end
+        end
+    end
+
+    -- Third: scan direct player descendants for values missed by custom folders.
+    for _, object in ipairs(RYU_STATE.getCachedDescendants(RYU_STATE.player, 0.75)) do
+        if (object:IsA("NumberValue") or object:IsA("IntValue") or object:IsA("StringValue"))
+            and nameMatchesStat(object.Name, statKey) then
+            local value = readValueObject(object)
+            if value ~= nil then
+                return value
+            end
+        end
+    end
+
+    -- Last fallback: visible stat labels. Only read labels that identify the stat.
+    local pGui = RYU_STATE.player:FindFirstChildOfClass("PlayerGui")
+    if pGui then
+        local phraseAliases = {
+            FS = {"fist strength", "fiststrength"},
+            BT = {"body toughness", "bodytoughness"},
+            PSY = {"psychic power", "psychicpower"},
+            MS = {"movement speed", "movementspeed"},
+            JF = {"jump force", "jumpforce", "jump power"},
+        }
+        phraseAliases = phraseAliases[statKey] or {}
+
+        for _, label in ipairs(RYU_STATE.getCachedDescendants(pGui, 0.50)) do
+            if label:IsA("TextLabel") or label:IsA("TextBox") then
+                local nameText = normalizeStatName(label.Name)
+                local text = tostring(label.Text or "")
+                local normalizedText = " " .. text:lower() .. " "
+                local matches = nameMatchesStat(nameText, statKey)
+
+                if not matches then
+                    for _, phrase in ipairs(phraseAliases) do
+                        if normalizedText:find(phrase, 1, true) then
+                            matches = true
+                            break
+                        end
+                    end
+                end
+
+                if matches then
+                    local value = parseStatNumber(text)
+                    if value ~= nil then
+                        return value
+                    end
+                end
+            end
+        end
+    end
+
+    return nil
+end
+
+-- Reuse each stat result briefly inside the same automation cycle. This avoids
+-- rescanning leaderstats/Player descendants dozens of times during tier inference.
+RYU_STATE._readPlayerStatValueUncached = readPlayerStatValue
+RYU_STATE.statReadCache = {}
+readPlayerStatValue = function(statKey)
+    local now = os.clock()
+    local cached = RYU_STATE.statReadCache[statKey]
+    if cached and now - cached.At <= 0.40 then
+        if cached.Value == false then return nil end
+        return cached.Value
+    end
+
+    local value = RYU_STATE._readPlayerStatValueUncached(statKey)
+    local storedValue = value
+    if storedValue == nil then storedValue = false end
+    RYU_STATE.statReadCache[statKey] = {At = now, Value = storedValue}
+    return value
+end
+
+local function formatStatNumber(value)
+    if type(value) ~= "number" then
+        return "--"
+    end
+
+    local suffixes = {
+        {1e39, "DD"}, {1e36, "UD"}, {1e33, "DC"},
+        {1e30, "NO"}, {1e27, "OC"}, {1e24, "SP"},
+        {1e21, "SX"}, {1e18, "QI"}, {1e15, "QA"},
+        {1e12, "T"}, {1e9, "B"}, {1e6, "M"}, {1e3, "K"},
+    }
+
+    local absolute = math.abs(value)
+    for _, entry in ipairs(suffixes) do
+        if absolute >= entry[1] then
+            local scaled = value / entry[1]
+            return string.format("%.3g%s", scaled, entry[2])
+        end
+    end
+
+    return string.format("%.3g", value)
+end
+
+RYU_STATE.CHAIN_BODY_AREAS = {
+    [1] = {
+        {Name = "Ice Bath", Requirement = 25e12, Position = Vector3.new(365, 250, -447)},
+        {Name = "Fire Bath", Requirement = 66.25e12, Position = Vector3.new(357, 264, -490)},
+        {Name = "Iceberg", Requirement = 175.5e12, Position = Vector3.new(1635, 260, 2248)},
+        {Name = "Tornado", Requirement = 465.2e12, Position = Vector3.new(-2305, 976, 1074)},
+        {Name = "Volcano", Requirement = 1.232e15, Position = Vector3.new(-2018, 714, -1868)},
+        {Name = "Hell Fire Pit", Requirement = 3.267e15, Position = Vector3.new(-253, 287, 983)},
+        {Name = "Green Acid Pool", Requirement = 8.657e15, AnchorNames = {"greenacidpool", "greenacid", "acidpoolgreen"}},
+        {Name = "Red Acid Pool", Requirement = 22.94e15, AnchorNames = {"redacidpool", "redacid", "acidpoolred"}},
+    },
+    [2] = {
+        {Name = "Ice Bath", Requirement = 60e15, Position = Vector3.new(365, 250, -447)},
+        {Name = "Fire Bath", Requirement = 159e15, Position = Vector3.new(357, 264, -490)},
+        {Name = "Iceberg", Requirement = 421.3e15, Position = Vector3.new(1635, 260, 2248)},
+        {Name = "Tornado", Requirement = 1.116e18, Position = Vector3.new(-2305, 976, 1074)},
+        {Name = "Volcano", Requirement = 2.958e18, Position = Vector3.new(-2018, 714, -1868)},
+        {Name = "Hell Fire Pit", Requirement = 7.841e18, Position = Vector3.new(-253, 287, 983)},
+        {Name = "Green Acid Pool", Requirement = 20.77e18, AnchorNames = {"greenacidpool", "greenacid", "acidpoolgreen"}},
+        {Name = "Red Acid Pool", Requirement = 55.06e18, AnchorNames = {"redacidpool", "redacid", "acidpoolred"}},
+    },
+    [3] = {
+        {Name = "Ice Bath", Requirement = 150e18, Position = Vector3.new(365, 250, -447)},
+        {Name = "Fire Bath", Requirement = 397.5e18, Position = Vector3.new(357, 264, -490)},
+        {Name = "Iceberg", Requirement = 1.053e21, Position = Vector3.new(1635, 260, 2248)},
+        {Name = "Tornado", Requirement = 2.791e21, Position = Vector3.new(-2305, 976, 1074)},
+        {Name = "Volcano", Requirement = 7.397e21, Position = Vector3.new(-2018, 714, -1868)},
+        {Name = "Hell Fire Pit", Requirement = 19.60e21, Position = Vector3.new(-253, 287, 983)},
+        {Name = "Green Acid Pool", Requirement = 51.94e21, AnchorNames = {"greenacidpool", "greenacid", "acidpoolgreen"}},
+        {Name = "Red Acid Pool", Requirement = 137.6e21, AnchorNames = {"redacidpool", "redacid", "acidpoolred"}},
+    },
+    [4] = {
+        {Name = "Ice Bath", Requirement = 399.9e21, Position = Vector3.new(365, 250, -447)},
+        {Name = "Fire Bath", Requirement = 1.059e24, Position = Vector3.new(357, 264, -490)},
+        {Name = "Iceberg", Requirement = 2.808e24, Position = Vector3.new(1635, 260, 2248)},
+        {Name = "Tornado", Requirement = 7.443e24, Position = Vector3.new(-2305, 976, 1074)},
+        {Name = "Volcano", Requirement = 19.72e24, Position = Vector3.new(-2018, 714, -1868)},
+        {Name = "Hell Fire Pit", Requirement = 52.27e24, Position = Vector3.new(-253, 287, 983)},
+        {Name = "Green Acid Pool", Requirement = 138.5e24, AnchorNames = {"greenacidpool", "greenacid", "acidpoolgreen"}},
+        {Name = "Red Acid Pool", Requirement = 367.0e24, AnchorNames = {"redacidpool", "redacid", "acidpoolred"}},
+    },
+}
+
+-- Standard Body Toughness progression used before the selected Chain unlocks.
+-- Coordinates are from the user's original RYU location table.
+RYU_STATE.SMART_TRAINING.NormalBodyAreas = {
+    {Name = "100 BT", Requirement = 100, Position = Vector3.new(365, 250, -447)},
+    {Name = "10K BT", Requirement = 10e3, Position = Vector3.new(357, 264, -490)},
+    {Name = "100K BT", Requirement = 100e3, Position = Vector3.new(1635, 260, 2248)},
+    {Name = "1M BT", Requirement = 1e6, Position = Vector3.new(-2305, 976, 1074)},
+    {Name = "10M BT", Requirement = 10e6, Position = Vector3.new(-2018, 714, -1868)},
+    {Name = "1B BT", Requirement = 1e9, Position = Vector3.new(-253, 287, 983)},
+    {Name = "100B BT", Requirement = 100e9, Position = Vector3.new(-283, 281, 1004)},
+    {Name = "10T BT", Requirement = 10e12, Position = Vector3.new(-283, 281, 1004)},
+}
+
+RYU_STATE.SMART_TRAINING.ChainUnlockRequirements = {
+    [1] = 25e12,       -- 25T
+    [2] = 60e15,       -- 60Qa
+    [3] = 150e18,      -- 150Qi
+    [4] = 399.9e21,    -- 399.9Sx
+}
+
+for _, chainAreas in pairs(RYU_STATE.CHAIN_BODY_AREAS) do
+    for _, area in ipairs(chainAreas) do
+        area.IsChain = true
+    end
+end
+
+RYU_STATE.SMART_TRAINING.IsSelectedChainUnlocked = function(btValue)
+    local required = RYU_STATE.SMART_TRAINING.ChainUnlockRequirements[RYU_STATE.selectedChainLevel]
+    return type(btValue) == "number" and required ~= nil and btValue >= required
+end
+
+RYU_STATE.SMART_TRAINING.GetActiveBodyAreaList = function(btValue)
+    if RYU_STATE.SMART_TRAINING.IsSelectedChainUnlocked(btValue) then
+        return RYU_STATE.CHAIN_BODY_AREAS[RYU_STATE.selectedChainLevel], "CHAIN"
+    end
+    return RYU_STATE.SMART_TRAINING.NormalBodyAreas, "NORMAL"
+end
+
+RYU_STATE.PSY_AREAS = {
+    {Name = "First Lawn", Requirement = 1e6, Position = Vector3.new(-2528, 5486, -537)},
+    {Name = "Second Lawn", Requirement = 1e9, Position = Vector3.new(-2564, 5501, -438)},
+    {Name = "Bridge", Requirement = 1e12, Position = Vector3.new(-2582, 5516, -500)},
+    {Name = "Waterfall", Requirement = 1e15, Position = Vector3.new(-2547, 5410, -484)},
+    {Name = "Spirit Lantern", Requirement = 100e15, AnchorNames = {"spiritlantern", "spiritlanternarea"}},
+    {Name = "Yin Yang Lawn", Requirement = 10e18, AnchorNames = {"yinyanglawn", "yinyangarea"}},
+    {Name = "Life Tree", Requirement = 1e21, AnchorNames = {"lifetree", "lifetreearea"}},
+    {Name = "Mind Moai", Requirement = 250e21, AnchorNames = {"mindmoai", "mindmoaiarea"}},
+    {Name = "Spirit Gate", Requirement = 60e24, AnchorNames = {"spiritgate", "spiritgatearea"}},
+    {Name = "Crescent Moon", Requirement = 15e27, AnchorNames = {"crescentmoon", "crescentmoonarea"}},
+}
+
+-- Fist Strength areas: requirements/multipliers follow the current SPTS wiki.
+-- Positions reuse the user's original RYU coordinates.
+RYU_STATE.FS_AREAS = {
+    {Name = "Rock", Requirement = 0, Position = Vector3.new(408, 272, 984), Unlock = "TIER3", Multiplier = 10},
+    {Name = "Crystal", Requirement = 0, Position = Vector3.new(-2276, 1943, 1058), Unlock = "FLY", Multiplier = 100},
+    {Name = "Blue God Star", Requirement = 1e9, Position = Vector3.new(1190, 4783, -2299), Unlock = "FLY", Multiplier = 2000},
+    {Name = "Green God Star", Requirement = 100e9, Position = Vector3.new(1379, 9262, 1629), Unlock = "FLY", Multiplier = 40000},
+    {Name = "Red God Star", Requirement = 10e12, Position = Vector3.new(-385, 15648, 25), Unlock = "FLY", Multiplier = 800000},
+}
+
+RYU_STATE.SMART_TRAINING.HasTier3ForRock = function()
+    local fs = readPlayerStatValue("FS") or 0
+    local bt = readPlayerStatValue("BT") or 0
+    local ms = readPlayerStatValue("MS") or 0
+    local jf = readPlayerStatValue("JF") or 0
+    local psy = readPlayerStatValue("PSY") or 0
+    return RYU_STATE.MAIN_QUEST.LastClaimedTier >= 3
+        or (fs >= 20 and bt >= 20 and ms >= 20 and jf >= 20 and psy >= 100)
+end
+
+RYU_STATE.SMART_TRAINING.HasFlyForCrystal = function()
+    -- Fly is unlocked by Main Quest Tier 9 after 10K PSY and 10K JF.
+    local psy = readPlayerStatValue("PSY") or 0
+    local jf = readPlayerStatValue("JF") or 0
+    return psy >= 10e3 and jf >= 10e3
+end
+
+RYU_STATE.SMART_TRAINING.GetBestFSAreaIndex = function(fsValue)
+    if type(fsValue) ~= "number" or not RYU_STATE.SMART_TRAINING.HasTier3ForRock() then
+        return 0
+    end
+
+    local bestIndex = 1
+    if RYU_STATE.SMART_TRAINING.HasFlyForCrystal() then
+        bestIndex = 2
+    end
+    if bestIndex >= 2 and fsValue >= 1e9 then bestIndex = 3 end
+    if bestIndex >= 3 and fsValue >= 100e9 then bestIndex = 4 end
+    if bestIndex >= 4 and fsValue >= 10e12 then bestIndex = 5 end
+    return bestIndex
+end
+
+local function getAreaEntryRequirement(statKey, area)
+    if statKey ~= "BT" then
+        return area.Requirement
+    end
+
+    -- Chain zones use the game's exact listed requirement. Death Grind is never
+    -- applied to Chains because the next Chain area can kill instantly below its gate.
+    if area.IsChain then
+        return area.Requirement
+    end
+
+    if RYU_STATE.SMART_TRAINING.DeathGrindEnabled then
+        -- Death Grind applies only to normal BT zones.
+        return math.max(40, area.Requirement * RYU_STATE.CONFIG.BT_DEATH_GRIND_FACTOR)
+    end
+
+    return area.Requirement * RYU_STATE.CONFIG.BT_SAFE_NORMAL_FACTOR
+end
+
+local function getBestUnlockedAreaIndex(statValue, areaList, statKey)
+    local bestIndex = 0
+    if type(statValue) ~= "number" then
+        return bestIndex
+    end
+
+    for index, area in ipairs(areaList) do
+        local threshold = getAreaEntryRequirement(statKey, area)
+        if statValue >= threshold then
+            bestIndex = index
+        else
+            break
+        end
+    end
+
+    return bestIndex
+end
+
+local function normalizeAreaName(value)
+    return tostring(value or ""):lower():gsub("[^%w]", "")
+end
+
+-- The God Star coordinates are area search centers, not safe standing points.
+-- Resolve the nearby spherical orb and return a position directly above its top.
+local function resolveFSStarTopPosition(area)
+    if not area or not area.Position then
+        return nil
+    end
+
+    local cacheKey = "FS_STAR_TOP_" .. tostring(area.Name)
+    local cached = RYU_STATE.areaAnchorCache[cacheKey]
+    if cached then
+        return cached
+    end
+
+    local now = os.clock()
+    if now < (RYU_STATE.areaAnchorRetryAt[cacheKey] or 0) then
+        return nil
+    end
+    -- Prevent a failed spatial lookup from triggering a full Workspace scan
+    -- every Auto Area cycle while StreamingEnabled is still loading the orb.
+    RYU_STATE.areaAnchorRetryAt[cacheKey] = now + 15
+
+    local character = RYU_STATE.player.Character
+    local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+    local root = character and character:FindFirstChild("HumanoidRootPart")
+    if not humanoid or not root then
+        return nil
+    end
+
+    local expectedColor = ""
+    local normalizedAreaName = normalizeAreaName(area.Name)
+    if normalizedAreaName:find("green", 1, true) then
+        expectedColor = "green"
+    elseif normalizedAreaName:find("red", 1, true) then
+        expectedColor = "red"
+    elseif normalizedAreaName:find("blue", 1, true) then
+        expectedColor = "blue"
+    end
+
+    local overlapParams = OverlapParams.new()
+    overlapParams.FilterType = Enum.RaycastFilterType.Exclude
+    overlapParams.FilterDescendantsInstances = {character}
+    overlapParams.MaxParts = 0
+
+    local parts = {}
+    local queryOk, nearbyParts = pcall(function()
+        return workspace:GetPartBoundsInRadius(area.Position, 450, overlapParams)
+    end)
+    if queryOk and nearbyParts then
+        parts = nearbyParts
+    else
+        -- Fallback for clients/places where the radius query is unavailable.
+        local descendantsOk, descendants = pcall(function()
+            return workspace:GetDescendants()
+        end)
+        if descendantsOk then
+            for _, descendant in ipairs(descendants) do
+                if descendant:IsA("BasePart")
+                    and (descendant.Position - area.Position).Magnitude <= 450 then
+                    parts[#parts + 1] = descendant
+                end
+            end
+        end
+    end
+
+    local bestPart = nil
+    local bestScore = -math.huge
+
+    local function considerStarPart(part)
+        if not part:IsA("BasePart") or not part.Parent then
+            return
+        end
+
+        local size = part.Size
+        local largest = math.max(size.X, size.Y, size.Z)
+        local smallest = math.min(size.X, size.Y, size.Z)
+        local isBall = part:IsA("Part") and part.Shape == Enum.PartType.Ball
+        local isRoundMesh = largest > 0 and (smallest / largest) >= 0.72
+            and largest >= 4 and largest <= 450
+
+        if not isBall and not isRoundMesh then
+            return
+        end
+
+        local partColor = part.Color
+        local colorMatches = false
+        if expectedColor == "green" then
+            colorMatches = partColor.G >= 0.30
+                and partColor.G > partColor.R * 1.10
+                and partColor.G > partColor.B * 1.03
+        elseif expectedColor == "red" then
+            colorMatches = partColor.R >= 0.30
+                and partColor.R > partColor.G * 1.10
+                and partColor.R > partColor.B * 1.03
+        elseif expectedColor == "blue" then
+            colorMatches = partColor.B >= 0.30
+                and partColor.B > partColor.R * 1.10
+                and partColor.B > partColor.G * 1.03
+        end
+
+        local partName = normalizeAreaName(part.Name)
+        local hasOrbName = partName:find("ball", 1, true)
+            or partName:find("orb", 1, true)
+            or partName:find("sphere", 1, true)
+            or partName:find("star", 1, true)
+            or partName:find("god", 1, true)
+        local distance = (part.Position - area.Position).Magnitude
+        local score = isBall and 12000 or 9000
+        if colorMatches then score += 6500 end
+        if hasOrbName then score += 2500 end
+        if part.Material == Enum.Material.Neon then score += 150 end
+        score -= distance * 8
+
+        if score > bestScore then
+            bestScore = score
+            bestPart = part
+        end
+    end
+
+    for _, part in ipairs(parts) do
+        considerStarPart(part)
+    end
+
+    -- Some places disable spatial-query visibility on decorative meshes. If
+    -- the local query found no orb, scan descendants and keep the same radius.
+    if not bestPart then
+        local descendantsOk, descendants = pcall(function()
+            return workspace:GetDescendants()
+        end)
+        if descendantsOk then
+            local processed = 0
+            for _, descendant in ipairs(descendants) do
+                if descendant:IsA("BasePart")
+                    and (descendant.Position - area.Position).Magnitude <= 450 then
+                    considerStarPart(descendant)
+                end
+                processed += 1
+                if processed % RYU_STATE.CONFIG.WORLD_SCAN_BATCH_SIZE == 0 then
+                    task.wait()
+                end
+            end
+        end
+    end
+
+    if not bestPart then
+        warn("[RYU] God Star orb not found near area coordinate:", area.Name, area.Position)
+        return nil
+    end
+
+    -- Raycast only against the selected orb. The resulting hit is its real
+    -- top surface, not the center/pivot of a surrounding model or decorative mesh.
+    local surfaceY = bestPart.Position.Y + (bestPart.Size.Y * 0.5)
+    local rayParams = RaycastParams.new()
+    rayParams.FilterType = Enum.RaycastFilterType.Include
+    rayParams.FilterDescendantsInstances = {bestPart}
+    rayParams.IgnoreWater = true
+
+    local rayOrigin = Vector3.new(
+        bestPart.Position.X,
+        bestPart.Position.Y + bestPart.Size.Y + 64,
+        bestPart.Position.Z
+    )
+    local rayLength = math.max(bestPart.Size.Y * 3 + 128, 256)
+    local rayOk, rayResult = pcall(function()
+        return workspace:Raycast(rayOrigin, Vector3.new(0, -rayLength, 0), rayParams)
+    end)
+    if rayOk and rayResult then
+        surfaceY = rayResult.Position.Y
+    end
+
+    local standingClearance = humanoid.HipHeight + (root.Size.Y * 0.5) + 1.5
+    local destination = Vector3.new(
+        bestPart.Position.X,
+        surfaceY + standingClearance,
+        bestPart.Position.Z
+    )
+
+    RYU_STATE.areaAnchorCache[cacheKey] = destination
+    RYU_STATE.areaAnchorRetryAt[cacheKey] = nil
+    print(
+        "[RYU] FS star top resolved:",
+        area.Name,
+        "part:", bestPart:GetFullName(),
+        "position:", destination
+    )
+    return destination
+end
+
+local function resolveDynamicAreaPosition(area)
+    if area.Name and tostring(area.Name):find("God Star", 1, true) then
+        return resolveFSStarTopPosition(area)
+    end
+
+    if area.Position then
+        return area.Position
+    end
+
+    if RYU_STATE.areaAnchorCache[area.Name] then
+        return RYU_STATE.areaAnchorCache[area.Name]
+    end
+
+    if os.clock() < (RYU_STATE.areaAnchorRetryAt[area.Name] or 0) then
+        return nil
+    end
+    RYU_STATE.areaAnchorRetryAt[area.Name] = os.clock() + 12
+
+    local aliases = area.AnchorNames or {}
+    local bestPosition = nil
+    local bestScore = -math.huge
+
+    -- One bounded-by-feature scan only when an unlocked dynamic area needs a locator.
+    local stack = workspace:GetChildren()
+    local processed = 0
+
+    while #stack > 0 and not RYU_STATE.cleaned do
+        local object = stack[#stack]
+        stack[#stack] = nil
+
+        local childrenOk, children = pcall(function()
+            return object:GetChildren()
+        end)
+        if childrenOk then
+            for _, child in ipairs(children) do
+                stack[#stack + 1] = child
+            end
+        end
+
+        if object:IsA("Model") or object:IsA("BasePart") then
+            local objectName = normalizeAreaName(object.Name)
+            local matchedAlias = nil
+
+            for _, alias in ipairs(aliases) do
+                if objectName == alias or objectName:find(alias, 1, true) then
+                    matchedAlias = alias
+                    break
+                end
+            end
+
+            if matchedAlias then
+                local candidatePosition = nil
+                local score = objectName == matchedAlias and 1000 or 500
+
+                if object:IsA("BasePart") then
+                    candidatePosition = object.Position
+                    score += math.min(object.Size.X * object.Size.Z, 100000) / 100000
+                else
+                    local preferredPart = nil
+                    local preferredScore = -math.huge
+
+                    for _, child in ipairs(object:GetDescendants()) do
+                        if child:IsA("BasePart") then
+                            local childName = normalizeAreaName(child.Name)
+                            local childScore = child.Size.X * child.Size.Z / 1000
+
+                            if childName:find("floor", 1, true)
+                                or childName:find("ground", 1, true)
+                                or childName:find("platform", 1, true)
+                                or childName:find("center", 1, true)
+                                or childName:find("spawn", 1, true)
+                                or childName:find("zone", 1, true) then
+                                childScore += 1000
+                            end
+
+                            if childScore > preferredScore then
+                                preferredScore = childScore
+                                preferredPart = child
+                            end
+                        end
+                    end
+
+                    if preferredPart then
+                        candidatePosition = preferredPart.Position
+                        score += math.min(preferredScore, 1000)
+                    else
+                        local pivotOk, pivot = pcall(function()
+                            return object:GetPivot()
+                        end)
+                        if pivotOk then
+                            candidatePosition = pivot.Position
+                        end
+                    end
+                end
+
+                if candidatePosition and score > bestScore then
+                    bestScore = score
+                    bestPosition = candidatePosition + Vector3.new(0, 4, 0)
+                end
+            end
+        end
+
+        processed += 1
+        if processed % RYU_STATE.CONFIG.WORLD_SCAN_BATCH_SIZE == 0 then
+            task.wait()
+        end
+    end
+
+    if bestPosition then
+        RYU_STATE.areaAnchorCache[area.Name] = bestPosition
+        print("[RYU] Discovered area anchor:", area.Name, bestPosition)
+    end
+
+    return bestPosition
+end
+
+local function getAreaDestination(area)
+    local position = resolveDynamicAreaPosition(area)
+    if not position then
+        return nil
+    end
+    return CFrame.new(position)
+end
+
+local function teleportToTrainingArea(statKey, index, area)
+    if RYU_STATE.cleaned or RYU_STATE.AUTOMATION_MANAGER.IsBlocked("AREA") then return false end
+    if statKey == "BT" then
+        if not RYU_STATE.autoAreaBTEnabled then return false end
+        local activeList = RYU_STATE.SMART_TRAINING.GetActiveBodyAreaList(readPlayerStatValue("BT") or 0)
+        if not activeList or activeList[index] ~= area then return false end
+        if area.IsChain and RYU_STATE.autoEquipChainEnabled and not RYU_STATE.chainSelectionReady then return false end
+    elseif statKey == "FS" then
+        if not RYU_STATE.autoAreaFSEnabled then return false end
+        local bestFSIndex = RYU_STATE.SMART_TRAINING.GetBestFSAreaIndex(readPlayerStatValue("FS") or 0)
+        if RYU_STATE.FS_AREAS[index] ~= area or index ~= bestFSIndex then return false end
+    elseif statKey == "PSY" and not RYU_STATE.autoAreaPsyEnabled then
+        return false
+    end
+
+    local character = RYU_STATE.player.Character
+    local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+    local root = character and character:FindFirstChild("HumanoidRootPart")
+
+    if not character or not humanoid or not root or humanoid.Health <= 0 then
+        return false
+    end
+
+    local destination = getAreaDestination(area)
+    if RYU_STATE.cleaned then return false end
+    if statKey == "BT" then
+        local activeList = RYU_STATE.SMART_TRAINING.GetActiveBodyAreaList(readPlayerStatValue("BT") or 0)
+        if not RYU_STATE.autoAreaBTEnabled or not activeList or activeList[index] ~= area then
+            return false
+        end
+    elseif statKey == "FS" then
+        local bestFSIndex = RYU_STATE.SMART_TRAINING.GetBestFSAreaIndex(readPlayerStatValue("FS") or 0)
+        if not RYU_STATE.autoAreaFSEnabled or RYU_STATE.FS_AREAS[index] ~= area
+            or index ~= bestFSIndex then
+            return false
+        end
+    elseif not RYU_STATE.autoAreaPsyEnabled then
+        return false
+    end
+    if RYU_STATE.player.Character ~= character or humanoid.Health <= 0 or not root.Parent
+        or RYU_STATE.AUTOMATION_MANAGER.IsBlocked("AREA") then
+        return false
+    end
+    if not destination then
+        local areaStatusLabel = statKey == "BT" and RYU_STATE.areaBTStatusLabel or (statKey == "FS" and RYU_STATE.areaFSStatusLabel or RYU_STATE.areaPsyStatusLabel)
+        if areaStatusLabel then
+            areaStatusLabel.Text = statKey .. ": ANCHOR NOT FOUND - " .. area.Name
+            areaStatusLabel.TextColor3 = RYU_STATE.COLORS.Amber
+        end
+
+        local lastWarn = RYU_STATE.lastAreaDiagnosticAt[area.Name] or 0
+        if os.clock() - lastWarn >= 12 then
+            warn("[RYU] Area anchor not found; not guessing a teleport position:", area.Name)
+            RYU_STATE.lastAreaDiagnosticAt[area.Name] = os.clock()
+        end
+        return false
+    end
+
+    RYU_STATE.AUTOMATION_MANAGER.AreaTeleportBusy = true
+    local ok, err = pcall(function()
+        character:PivotTo(destination)
+        root.AssemblyLinearVelocity = Vector3.zero
+        root.AssemblyAngularVelocity = Vector3.zero
+    end)
+    RYU_STATE.AUTOMATION_MANAGER.AreaTeleportBusy = false
+
+    if not ok then
+        warn("[RYU] Area teleport failed:", statKey, area.Name, err)
+        return false
+    end
+
+    -- Seed Auto Respawn's return point immediately, not after the next position sample.
+    RYU_STATE.lastAliveCFrame = destination
+
+    if statKey == "BT" then
+        RYU_STATE.lastNavigatedBTIndex = index
+    elseif statKey == "FS" then
+        RYU_STATE.lastNavigatedFSIndex = index
+    else
+        RYU_STATE.lastNavigatedPsyIndex = index
+    end
+
+    print(string.format("[RYU] Auto Area %s -> %s (%s)", statKey, area.Name, formatStatNumber(area.Requirement)))
+    setStatus("AUTO AREA " .. statKey .. ": " .. area.Name, RYU_STATE.COLORS.Green)
+    return true
+end
+
+local function updateAreaStatus(statKey, statValue, areaList, lastIndex)
+    local statusLabel = statKey == "BT" and RYU_STATE.areaBTStatusLabel
+        or (statKey == "FS" and RYU_STATE.areaFSStatusLabel or RYU_STATE.areaPsyStatusLabel)
+
+    if not statusLabel then return end
+
+    if type(statValue) ~= "number" then
+        statusLabel.Text = statKey .. ": STAT NOT DETECTED"
+        statusLabel.TextColor3 = RYU_STATE.COLORS.Amber
+        return
+    end
+
+    local bestIndex = statKey == "FS"
+        and RYU_STATE.SMART_TRAINING.GetBestFSAreaIndex(statValue)
+        or getBestUnlockedAreaIndex(statValue, areaList, statKey)
+    local currentName = bestIndex > 0 and areaList[bestIndex].Name or "Nenhuma area liberada"
+    local nextArea = areaList[bestIndex + 1]
+
+    if nextArea then
+        local threshold = getAreaEntryRequirement(statKey, nextArea)
+        local modeLabel = "NORMAL"
+        if statKey == "FS" then
+            modeLabel = "MULTIPLICADOR x" .. tostring(nextArea.Multiplier or 1)
+        elseif statKey == "BT" then
+            local areaType = (areaList[1] and areaList[1].IsChain)
+                and ("CHAIN " .. (RYU_STATE.CHAIN_ROMANS[RYU_STATE.selectedChainLevel] or "?"))
+                or "BT NORMAL"
+            modeLabel = areaType .. (RYU_STATE.SMART_TRAINING.DeathGrindEnabled and " • DEATH" or " • SEGURO")
+        end
+        statusLabel.Text = string.format(
+            "%s [%s]: %s | PROXIMA: %s @ %s",
+            statKey,
+            modeLabel,
+            currentName,
+            nextArea.Name,
+            formatStatNumber(threshold)
+        )
+    else
+        statusLabel.Text = string.format("%s: ULTIMA AREA (%s)", statKey, currentName)
+    end
+
+    statusLabel.TextColor3 = bestIndex > lastIndex and RYU_STATE.COLORS.Green or RYU_STATE.COLORS.Sub
+end
+
+local function evaluateAutoAreaBT(statValue)
+    local areaList, areaMode = RYU_STATE.SMART_TRAINING.GetActiveBodyAreaList(statValue)
+
+    if areaMode ~= RYU_STATE.AUTOMATION_MANAGER.LastBTAreaMode then
+        RYU_STATE.AUTOMATION_MANAGER.LastBTAreaMode = areaMode
+        RYU_STATE.lastNavigatedBTIndex = 0
+
+        if areaMode == "CHAIN" and RYU_STATE.autoEquipChainEnabled then
+            RYU_STATE.chainSelectionReady = RYU_STATE.AUTOMATION_MANAGER.ChainAutoEquippedLevel == RYU_STATE.selectedChainLevel
+        elseif areaMode == "NORMAL" then
+            RYU_STATE.chainSelectionReady = true
+        end
+    end
+
+    updateAreaStatus("BT", statValue, areaList, RYU_STATE.lastNavigatedBTIndex)
+
+    if not RYU_STATE.autoAreaBTEnabled then return end
+
+    if areaMode == "CHAIN" and RYU_STATE.autoEquipChainEnabled and not RYU_STATE.chainSelectionReady then
+        if not RYU_STATE.chainEquipBusy and not RYU_STATE.AUTOMATION_MANAGER.ChainEquipScheduled then
+            scheduleAutoEquipChain(RYU_STATE.player.Character, 0.35)
+        end
+
+        RYU_STATE.areaBTStatusLabel.Text = "BT: AGUARDANDO CHAIN " .. (RYU_STATE.CHAIN_ROMANS[RYU_STATE.selectedChainLevel] or "?")
+        RYU_STATE.areaBTStatusLabel.TextColor3 = RYU_STATE.COLORS.Amber
+        return
+    end
+
+    local bestIndex = getBestUnlockedAreaIndex(statValue, areaList, "BT")
+    if bestIndex <= RYU_STATE.lastNavigatedBTIndex or bestIndex <= 0 then
+        return
+    end
+
+    local targetArea = areaList[bestIndex]
+    teleportToTrainingArea("BT", bestIndex, targetArea)
+end
+local function evaluateAutoAreaPsy(statValue)
+    updateAreaStatus("PSY", statValue, RYU_STATE.PSY_AREAS, RYU_STATE.lastNavigatedPsyIndex)
+
+    if not RYU_STATE.autoAreaPsyEnabled then return end
+
+    local bestIndex = getBestUnlockedAreaIndex(statValue, RYU_STATE.PSY_AREAS, "PSY")
+    if bestIndex <= RYU_STATE.lastNavigatedPsyIndex or bestIndex <= 0 then
+        return
+    end
+
+    local targetArea = RYU_STATE.PSY_AREAS[bestIndex]
+    teleportToTrainingArea("PSY", bestIndex, targetArea)
+end
+
+local function evaluateAutoAreaFS(statValue)
+    updateAreaStatus("FS", statValue, RYU_STATE.FS_AREAS, RYU_STATE.lastNavigatedFSIndex)
+    if not RYU_STATE.autoAreaFSEnabled then return end
+
+    local bestIndex = RYU_STATE.SMART_TRAINING.GetBestFSAreaIndex(statValue)
+    if bestIndex <= 0 then
+        return
+    end
+
+    local targetArea = RYU_STATE.FS_AREAS[bestIndex]
+    if bestIndex <= RYU_STATE.lastNavigatedFSIndex then
+        -- Keep the player centered on the orb if physics slides them down its side.
+        local character = RYU_STATE.player.Character
+        local root = character and character:FindFirstChild("HumanoidRootPart")
+        local destination = getAreaDestination(targetArea)
+        local now = os.clock()
+        local distance = root and destination and (root.Position - destination.Position).Magnitude or 0
+        if root and destination and distance > 14
+            and now - (RYU_STATE.lastFSPositionCorrectionAt or 0) >= 8 then
+            RYU_STATE.lastFSPositionCorrectionAt = now
+            teleportToTrainingArea("FS", bestIndex, targetArea)
+        end
+        return
+    end
+
+    teleportToTrainingArea("FS", bestIndex, targetArea)
+end
+
+-- Low-frequency monitor: Chain unlock can progress independently of Auto Area; no per-frame scans.
+task.spawn(function()
+    while not RYU_STATE.cleaned do
+        -- Chain unlock/equip is independent of Auto Area: the chosen Chain should
+        -- become ready as soon as its own BT unlock requirement is reached.
+        if RYU_STATE.autoEquipChainEnabled
+            and not RYU_STATE.chainEquipBusy
+            and not RYU_STATE.AUTOMATION_MANAGER.ChainEquipScheduled
+            and RYU_STATE.pendingReturn == nil then
+
+            local currentBT = readPlayerStatValue("BT") or 0
+            if RYU_STATE.SMART_TRAINING.IsSelectedChainUnlocked(currentBT) then
+                if RYU_STATE.AUTOMATION_MANAGER.ChainAutoEquippedLevel ~= RYU_STATE.selectedChainLevel then
+                    RYU_STATE.chainSelectionReady = false
+                    scheduleAutoEquipChain(RYU_STATE.player.Character, 0.35)
+                end
+            else
+                RYU_STATE.chainSelectionReady = true
+                RYU_STATE.AUTOMATION_MANAGER.ChainAutoEquippedLevel = nil
+            end
+        end
+
+        if (RYU_STATE.autoAreaBTEnabled or RYU_STATE.autoAreaFSEnabled or RYU_STATE.autoAreaPsyEnabled)
+            and not RYU_STATE.AUTOMATION_MANAGER.IsBlocked("AREA") then
+            if RYU_STATE.autoAreaBTEnabled then
+                local btValue = readPlayerStatValue("BT")
+                evaluateAutoAreaBT(btValue)
+            end
+
+            if RYU_STATE.autoAreaFSEnabled then
+                local fsValue = readPlayerStatValue("FS")
+                evaluateAutoAreaFS(fsValue)
+            end
+
+            if RYU_STATE.autoAreaPsyEnabled then
+                local psyValue = readPlayerStatValue("PSY")
+                evaluateAutoAreaPsy(psyValue)
+            end
+        end
+
+        task.wait(RYU_STATE.CONFIG.AUTO_AREA_SCAN_INTERVAL)
+    end
+end)
+
+--// =====================================================================
+--// AUTO QUEST + SATH MAIN QUEST HANDLER
+--// Resolves the active Main Quest tier from the 30-tier catalog, saved Sath checkpoint,
+--// optional active-tier marker, and live player stats. Stat objective text is not scraped
+--// from old quest/history rows; remaining = catalog goal - current stat.
+--// Supported stat tasks: FS, BT, PSY, MS and JF. Combat tasks use active kill progress.
+--// =====================================================================
+
+RYU_STATE.QUEST_STAT_PRIORITY = {
+    BT = 1,
+    FS = 2,
+    PSY = 3,
+    MS = 4,
+    JF = 5,
+}
+
+RYU_STATE.QUEST_STAT_NAMES = {
+    FS = {"fist strength", "fiststrength"},
+    BT = {"body toughness", "bodytoughness"},
+    PSY = {"psychic power", "psychicpower"},
+    MS = {"movement speed", "movementspeed"},
+    JF = {"jump force", "jumpforce", "jump power"},
+}
+
+RYU_STATE.QUEST_TRAINING_ANCHORS = {
+    FS_ROCK = {Name = "Rock", AnchorNames = {"rock", "fistrock", "trainingrock"}},
+    FS_CRYSTAL = {Name = "Crystal", AnchorNames = {"crystal", "bluecrystal", "fistcrystal"}},
+    FS_BLUE_STAR = {Name = "Blue God Star", AnchorNames = {"bluegodstar", "blue star", "bluestar"}},
+    FS_GREEN_STAR = {Name = "Green God Star", AnchorNames = {"greengodstar", "green star", "greenstar"}},
+    FS_RED_STAR = {Name = "Red God Star", AnchorNames = {"redgodstar", "red star", "redstar"}},
+    MS_TREADMILL = {Name = "Treadmill", AnchorNames = {"treadmill", "speedtreadmill", "movementtreadmill"}},
+    JF_TRAMPOLINE = {Name = "Trampoline", AnchorNames = {"trampoline", "jumptrampoline", "jumptraining"}},
+}
+
+local function questSetStatus(message, color)
+    if RYU_STATE.questStatusLabel and RYU_STATE.questStatusLabel.Parent then
+        RYU_STATE.questStatusLabel.Text = "MISSOES: " .. tostring(message)
+        RYU_STATE.questStatusLabel.TextColor3 = color or RYU_STATE.COLORS.Sub
+    end
+end
+
+local function normalizeQuestText(value)
+    return tostring(value or ""):lower():gsub("[%c]", " "):gsub("%s+", " ")
+end
+
+local function getQuestStatKey(text)
+    local normalized = normalizeQuestText(text)
+    local bestKey = nil
+    local bestPosition = nil
+
+    for statKey, names in pairs(RYU_STATE.QUEST_STAT_NAMES) do
+        for _, phrase in ipairs(names) do
+            local position = normalized:find(phrase, 1, true)
+            if position and (not bestPosition or position < bestPosition) then
+                bestPosition = position
+                bestKey = statKey
+            end
+        end
+    end
+
+    return bestKey
+end
+
+local function parseQuestNumberToken(token)
+    if not token then return nil end
+    token = tostring(token):gsub("[%s]", "")
+    return parseStatNumber(token)
+end
+
+local function extractQuestProgressAndGoal(text, statKey)
+    local source = tostring(text or "")
+    local lower = source:lower()
+    local phrases = RYU_STATE.QUEST_STAT_NAMES[statKey] or {}
+    local bestPosition, bestPhrase = nil, nil
+
+    for _, phrase in ipairs(phrases) do
+        local position = lower:find(phrase, 1, true)
+        if position and (not bestPosition or position < bestPosition) then
+            bestPosition = position
+            bestPhrase = phrase
+        end
+    end
+
+    if not bestPosition or not bestPhrase then
+        return nil, nil, nil
+    end
+
+    local nextStatPosition = nil
+    for otherKey, otherPhrases in pairs(RYU_STATE.QUEST_STAT_NAMES) do
+        if otherKey ~= statKey then
+            for _, phrase in ipairs(otherPhrases) do
+                local position = lower:find(phrase, bestPosition + #bestPhrase, true)
+                if position and (not nextStatPosition or position < nextStatPosition) then
+                    nextStatPosition = position
+                end
+            end
+        end
+    end
+
+    local segmentEnd = nextStatPosition and (nextStatPosition - 1) or #source
+    local before = source:sub(1, bestPosition - 1)
+    local after = source:sub(bestPosition + #bestPhrase, segmentEnd)
+
+    local progressToken, goalToken = after:match("([%d][%d%.,]*%s*[A-Za-z]*)%s*/%s*([%d][%d%.,]*%s*[A-Za-z]*)")
+    if progressToken and goalToken then
+        local progress = parseQuestNumberToken(progressToken)
+        local goal = parseQuestNumberToken(goalToken)
+        if progress and goal and goal > 0 then
+            return progress, goal, goal
+        end
+    end
+
+    local requiredToken = after:match("[Rr]equired%s*[:%-]?%s*([%d][%d%.,]*%s*[A-Za-z]*)")
+        or after:match("^%s*[:%-]?%s*([%d][%d%.,]*%s*[A-Za-z]*)")
+        or after:match("[Tt]rain%s+([%d][%d%.,]*%s*[A-Za-z]*)")
+        or after:match("[Tt]o%s+([%d][%d%.,]*%s*[A-Za-z]*)")
+        or after:match("[Uu]p%s+to%s+([%d][%d%.,]*%s*[A-Za-z]*)")
+
+    if not requiredToken then
+        requiredToken = before:match("([%d][%d%.,]*%s*[A-Za-z]*)%s*[Tt]rain%s*$")
+            or before:match("([%d][%d%.,]*%s*[A-Za-z]*)%s*$")
+    end
+
+    if requiredToken then
+        local goal = parseQuestNumberToken(requiredToken)
+        if goal and goal > 0 then
+            return nil, nil, goal
+        end
+    end
+
+    return nil, nil, nil
+end
+
+RYU_STATE.guiContextCache = setmetatable({}, {__mode = "k"})
+local function getNearbyGuiContext(object, maxDepth)
+    if not object then return "" end
+    local now = os.clock()
+    local depthLimit = maxDepth or 4
+    local cached = RYU_STATE.guiContextCache[object]
+    if cached and cached.Depth == depthLimit and now - cached.At <= 0.30 then
+        return cached.Text
+    end
+
+    local parts = {}
+    local current = object
+    local depth = 0
+
+    -- Full path carries internal names such as MainQuestFrame even when
+    -- the tracker itself is nested several levels below PlayerGui.
+    local okPath, fullName = pcall(function()
+        return object:GetFullName()
+    end)
+    if okPath and fullName then
+        table.insert(parts, fullName)
+    end
+
+    while current and depth <= (maxDepth or 4) do
+        table.insert(parts, current.Name or "")
+        if current:IsA("TextLabel") or current:IsA("TextButton") or current:IsA("TextBox") then
+            table.insert(parts, current.Text or "")
+        end
+
+        local okChildren, children = pcall(function()
+            return current:GetChildren()
+        end)
+        if okChildren then
+            -- Sibling text is useful when a task title and its progress label
+            -- are separate objects inside the same row.
+            for index, child in ipairs(children) do
+                if index > 32 then break end
+                if child:IsA("TextLabel") or child:IsA("TextButton") or child:IsA("TextBox") then
+                    table.insert(parts, child.Text or "")
+                    table.insert(parts, child.Name or "")
+                end
+            end
+        end
+
+        local joined = table.concat(parts, " ")
+        local lower = joined:lower()
+        if lower:find("mainquest", 1, true)
+            or lower:find("main quest", 1, true)
+            or lower:find("sath", 1, true) then
+            break
+        end
+
+        current = current.Parent
+        depth += 1
+    end
+
+    local result = table.concat(parts, " ")
+    RYU_STATE.guiContextCache[object] = {At = now, Depth = depthLimit, Text = result}
+    return result
+end
+
+-- Read only the objective's own row (source + at most two parents).
+-- This avoids a completed sibling or an ancestor quest panel marking every
+-- objective as complete. Word boundaries also prevent "incomplete" matching.
+RYU_STATE.objectiveHasVisibleCompletion = function(source)
+    local current = source
+    for depth = 1, 2 do
+        current = current and current.Parent
+        if not current then break end
+
+        local context = collectGuiText(current):lower()
+        local explicitlyIncomplete = context:match("%f[%a]incomplete%f[%A]")
+            or context:find("not complete", 1, true)
+            or context:find("not completed", 1, true)
+
+        if not explicitlyIncomplete then
+            if context:find("ready to claim", 1, true)
+                or context:match("%f[%a]completed%f[%A]")
+                or context:match("%f[%a]claimed%f[%A]")
+                or context:find("100%", 1, true) then
+                return true
+            end
+        end
+
+        local descendants = RYU_STATE.getCachedDescendants(current, 0.20)
+        if descendants then
+            for _, descendant in ipairs(descendants) do
+                if descendant:IsA("Frame") then
+                    local name = descendant.Name:lower()
+                    if name:find("progressfill", 1, true)
+                        or name:find("barfill", 1, true)
+                        or name == "fill" then
+                        local parent = descendant.Parent
+                        if parent and parent:IsA("GuiObject") and parent.AbsoluteSize.X > 0 then
+                            local ratio = descendant.AbsoluteSize.X / parent.AbsoluteSize.X
+                            if ratio >= 0.995 then
+                                return true
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+    return false
+end
+
+local function extractCombatProgressAndGoal(text)
+    local source = tostring(text or "")
+    local progressToken, goalToken = source:match("([%d][%d%.,]*%s*[A-Za-z]*)%s*/%s*([%d][%d%.,]*%s*[A-Za-z]*)")
+    if progressToken and goalToken then
+        local progress = parseQuestNumberToken(progressToken)
+        local goal = parseQuestNumberToken(goalToken)
+        if progress and goal and goal > 0 then
+            return progress, goal
+        end
+    end
+
+    local goalTokenOnly = source:match("[Kk]ill%s+([%d][%d%.,]*%s*[A-Za-z]*)")
+        or source:match("[Dd]efeat%s+([%d][%d%.,]*%s*[A-Za-z]*)")
+        or source:match("[Ee]liminate%s+([%d][%d%.,]*%s*[A-Za-z]*)")
+    local goal = parseQuestNumberToken(goalTokenOnly)
+    if goal and goal > 0 then
+        return nil, goal
+    end
+
+    return nil, nil
+end
+
+RYU_STATE.MAIN_QUEST_CATALOG = {
+    {Tier = 1, Tasks = {{Stat="FS", Goal=20}, {Stat="BT", Goal=20}}},
+    {Tier = 2, Tasks = {{Stat="MS", Goal=20}, {Stat="JF", Goal=20}}},
+    {Tier = 3, Tasks = {{Stat="PSY", Goal=100}}},
+    {Tier = 4, Tasks = {{Stat="FS", Goal=1e3}}},
+    {Tier = 5, Tasks = {{Stat="BT", Goal=1e3}}},
+    {Tier = 6, Tasks = {{Stat="MS", Goal=1e3}, {Stat="PSY", Goal=1e3}}},
+    {Tier = 7, Tasks = {{Stat="JF", Goal=1e3}}},
+    {Tier = 8, Tasks = {{Stat="MS", Goal=10e3}}},
+    {Tier = 9, Tasks = {{Stat="JF", Goal=10e3}, {Stat="PSY", Goal=10e3}}},
+    {Tier = 10, Tasks = {{Stat="FS", Goal=100e3}}},
+    {Tier = 11, Tasks = {{Stat="PSY", Goal=100e3}}},
+    {Tier = 12, Tasks = {{Stat="FS", Goal=1e6}, {Stat="BT", Goal=1e6}, {Stat="PSY", Goal=1e6}}},
+    {Tier = 13, Tasks = {{Stat="BT", Goal=10e6}, {Stat="PSY", Goal=10e6}}},
+    {Tier = 14, Tasks = {{Stat="FS", Goal=50e6}, {Stat="MS", Goal=500e3}}},
+    {Tier = 15, Tasks = {{Stat="BT", Goal=100e6}, {Stat="KILL", Goal=10, Target="City Bullies"}}},
+    {Tier = 16, Tasks = {{Stat="PSY", Goal=500e6}}},
+    {Tier = 17, Tasks = {{Stat="MS", Goal=1e6}, {Stat="JF", Goal=1e6}, {Stat="PSY", Goal=1e9}}},
+    {Tier = 18, Tasks = {{Stat="FS", Goal=1e9}, {Stat="BT", Goal=1e9}}},
+    {Tier = 19, Tasks = {{Stat="PSY", Goal=100e9}}},
+    {Tier = 20, Tasks = {{Stat="FS", Goal=10e9}, {Stat="BT", Goal=100e9}}},
+    {Tier = 21, Tasks = {{Stat="FS", Goal=100e9}, {Stat="BT", Goal=6e12}, {Stat="PSY", Goal=500e9}}},
+    {Tier = 22, Tasks = {{Stat="FS", Goal=1e12}, {Stat="BT", Goal=25e12}, {Stat="PSY", Goal=5e12}}},
+    {Tier = 23, Tasks = {{Stat="FS", Goal=250e12}, {Stat="BT", Goal=200e12}, {Stat="PSY", Goal=50e12}}},
+    {Tier = 24, Tasks = {{Stat="FS", Goal=5e15}, {Stat="BT", Goal=3e15}, {Stat="PSY", Goal=2e15}}},
+    {Tier = 25, Tasks = {{Stat="PSY", Goal=100e15}}},
+    {Tier = 26, Tasks = {{Stat="FS", Goal=250e15}, {Stat="PSY", Goal=2e18}, {Stat="MS", Goal=100e6}, {Stat="JF", Goal=100e6}}},
+    {Tier = 27, Tasks = {{Stat="BT", Goal=200e15}, {Stat="PSY", Goal=20e18}}},
+    {Tier = 28, Tasks = {{Stat="FS", Goal=10e18}, {Stat="BT", Goal=5e18}, {Stat="KILL", Goal=10, Target="Rogue"}}},
+    {Tier = 29, Tasks = {{Stat="BT", Goal=250e18}, {Stat="PSY", Goal=1e21}}},
+    {Tier = 30, Tasks = {{Stat="FS", Goal=400e18}, {Stat="BT", Goal=2e21}, {Stat="PSY", Goal=25e21}}},
+}
+
+RYU_STATE.MAIN_QUEST.ReadTierHint = function()
+    for _, root in ipairs(getQuestGuiRoots()) do
+        local ok, descendants = true, RYU_STATE.getCachedDescendants(root, 0.35)
+        if ok then
+            for _, object in ipairs(descendants) do
+                if (object:IsA("TextLabel") or object:IsA("TextButton") or object:IsA("TextBox"))
+                    and not (RYU_STATE.gui and object:IsDescendantOf(RYU_STATE.gui))
+                    and isGuiVisible(object) then
+                    local path = ""
+                    pcall(function() path = object:GetFullName():lower() end)
+                    local compactPath = path:gsub("[^%w]", "")
+                    if not compactPath:find("daily", 1, true)
+                        and not compactPath:find("weekly", 1, true)
+                        and not compactPath:find("history", 1, true)
+                        and not compactPath:find("archive", 1, true) then
+                        local context = getNearbyGuiContext(object, 2):lower()
+                        local isMain = compactPath:find("mainquest", 1, true)
+                            or compactPath:find("activequest", 1, true)
+                            or compactPath:find("currentquest", 1, true)
+                            or compactPath:find("sathquest", 1, true)
+                            or context:find("main quest", 1, true)
+                            or context:find("mainquest", 1, true)
+                        if isMain then
+                            local raw = tostring(object.Text or "") .. " " .. context .. " " .. path
+                            local tierText = raw:match("[Tt]ier%s*#?%s*(%d+)")
+                                or raw:match("[Mm]ain%s*[Qq]uest%s*#?%s*(%d+)")
+                            local tier = tonumber(tierText)
+                            if tier and tier >= 1 and tier <= 30 then
+                                return tier
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+    return nil
+end
+
+RYU_STATE.MAIN_QUEST.ReadKillProgress = function(targetName, expectedGoal)
+    local targetKey = normalizeQuestText(targetName):gsub("[^%w]", "")
+    local bestProgress = nil
+    local bestGoal = expectedGoal
+    local bestSource = nil
+    local visibleTarget = false
+
+    for _, root in ipairs(getQuestGuiRoots()) do
+        local ok, descendants = true, RYU_STATE.getCachedDescendants(root, 0.35)
+        if ok then
+            for _, object in ipairs(descendants) do
+                if (object:IsA("TextLabel") or object:IsA("TextButton") or object:IsA("TextBox"))
+                    and not (RYU_STATE.gui and object:IsDescendantOf(RYU_STATE.gui))
+                    and isGuiVisible(object) then
+                    local path = ""
+                    pcall(function() path = object:GetFullName():lower() end)
+                    local compactPath = path:gsub("[^%w]", "")
+                    if not compactPath:find("daily", 1, true)
+                        and not compactPath:find("weekly", 1, true)
+                        and not compactPath:find("history", 1, true)
+                        and not compactPath:find("archive", 1, true) then
+                        local context = getNearbyGuiContext(object, 2)
+                        local lower = normalizeQuestText(context .. " " .. tostring(object.Text or ""))
+                        local compactText = lower:gsub("[^%w]", "")
+                        local isMain = compactPath:find("mainquest", 1, true)
+                            or compactPath:find("activequest", 1, true)
+                            or compactPath:find("currentquest", 1, true)
+                            or compactPath:find("sathquest", 1, true)
+                            or lower:find("main quest", 1, true)
+                        if isMain and compactText:find(targetKey, 1, true) then
+                            visibleTarget = true
+                            local progress, goal = extractCombatProgressAndGoal(context .. " " .. tostring(object.Text or ""))
+                            if progress ~= nil and goal ~= nil then
+                                if not bestProgress or progress > bestProgress then
+                                    bestProgress = progress
+                                    bestGoal = goal
+                                    bestSource = object
+                                end
+                            elseif RYU_STATE.objectiveHasVisibleCompletion(object) then
+                                bestProgress = expectedGoal
+                                bestGoal = expectedGoal
+                                bestSource = object
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+
+    return bestProgress, bestGoal, bestSource, visibleTarget
+end
+
+local function findMainQuestObjectives()
+    local catalog = RYU_STATE.MAIN_QUEST_CATALOG
+    local mainQuest = RYU_STATE.MAIN_QUEST
+    local visibleTier = mainQuest.ReadTierHint()
+    mainQuest.TierHint = visibleTier
+
+    -- Start from the active tier label when available. Otherwise infer progress
+    -- from the first unmet catalog requirement and the saved claim checkpoint.
+    local startTier = math.clamp((mainQuest.LastClaimedTier or 0) + 1, 1, 31)
+    if visibleTier then
+        startTier = math.max(startTier, visibleTier)
+    end
+
+    -- Infer already-passed tiers from the live stat values. Kill tiers are only
+    -- inferred complete when a later tier's stat requirements are already met
+    -- and their kill row is not currently visible in the active Main Quest UI.
+    local inferredCompleted = math.max(0, startTier - 1)
+    for tierIndex = startTier, #catalog do
+        local tier = catalog[tierIndex]
+        local tierStatsComplete = true
+        local tierKillComplete = true
+        for _, taskData in ipairs(tier.Tasks) do
+            if taskData.Stat ~= "KILL" then
+                local current = readPlayerStatValue(taskData.Stat) or 0
+                if current < taskData.Goal then tierStatsComplete = false end
+            else
+                local progress, goal, source, isVisible = mainQuest.ReadKillProgress(taskData.Target, taskData.Goal)
+                if progress ~= nil and goal ~= nil then
+                    if progress < goal then tierKillComplete = false end
+                elseif isVisible then
+                    tierKillComplete = false
+                else
+                    local nextTier = catalog[tierIndex + 1]
+                    local nextTierStatsMet = nextTier ~= nil
+                    if nextTier then
+                        for _, nextTask in ipairs(nextTier.Tasks) do
+                            if nextTask.Stat ~= "KILL" then
+                                local nextValue = readPlayerStatValue(nextTask.Stat) or 0
+                                if nextValue < nextTask.Goal then nextTierStatsMet = false end
+                            end
+                        end
+                    end
+                    tierKillComplete = nextTierStatsMet
+                end
+            end
+        end
+
+        if tierStatsComplete and tierKillComplete then
+            inferredCompleted = tier.Tier
+        else
+            break
+        end
+    end
+
+    -- Use the later of the explicit tier marker and stat-based inference.
+    -- This prevents an old/stale Tier 1 card from dragging an advanced account
+    -- back to the beginning when the live attributes already prove later progress.
+    local selectedTierNumber = math.max(startTier, inferredCompleted + 1, visibleTier or 0)
+    if visibleTier and visibleTier > (mainQuest.LastClaimedTier or 0) + 1 then
+        mainQuest.LastClaimedTier = math.clamp(visibleTier - 1, 0, 30)
+        RYU_STATE.CONFIG.MAIN_QUEST_LAST_CLAIMED_TIER = mainQuest.LastClaimedTier
+        saveSettings()
+    end
+    if selectedTierNumber > 30 then
+        mainQuest.ActiveTier = nil
+        RYU_STATE.activeQuestSummary = "MAIN QUEST: TODAS AS 30 TIERS CONCLUIDAS"
+        RYU_STATE.activeQuestProgressSummary = "Nao ha requisitos de atributos pendentes no catalogo Main Quest."
+        RYU_STATE.activeQuestCompletionSummary = "30/30 TIERS CONCLUIDAS"
+        if RYU_STATE.activeQuestNameLabel and RYU_STATE.activeQuestNameLabel.Parent then
+            RYU_STATE.activeQuestNameLabel.Text = "TODAS AS MAIN QUESTS CONCLUIDAS"
+            RYU_STATE.activeQuestProgressLabel.Text = RYU_STATE.activeQuestProgressSummary
+        end
+        return {}
+    end
+
+    local selectedTier = catalog[selectedTierNumber]
+    if not selectedTier then return {} end
+
+    mainQuest.ActiveTier = selectedTier.Tier
+    local objectives = {}
+    local summaryParts = {}
+    local completedCount = 0
+
+    for _, taskData in ipairs(selectedTier.Tasks) do
+        local objective = {
+            Stat = taskData.Stat,
+            Goal = taskData.Goal,
+            ProgressGoal = taskData.Goal,
+            Text = taskData.Stat == "KILL"
+                and ("Defeat " .. tostring(taskData.Goal) .. " " .. taskData.Target)
+                or ("Train " .. formatStatNumber(taskData.Goal) .. " " .. taskData.Stat),
+            Context = taskData.Stat == "KILL" and taskData.Target or "MAIN QUEST TIER " .. tostring(selectedTier.Tier),
+            Tier = selectedTier.Tier,
+            Target = taskData.Target,
+        }
+
+        if taskData.Stat == "KILL" then
+            local progress, goal, source = mainQuest.ReadKillProgress(taskData.Target, taskData.Goal)
+            objective.Progress = progress
+            objective.ProgressGoal = goal or taskData.Goal
+            objective.Source = source
+        else
+            objective.Progress = readPlayerStatValue(taskData.Stat)
+            objective.Remaining = objective.Progress ~= nil
+                and math.max(0, taskData.Goal - objective.Progress)
+                or nil
+        end
+
+        local isComplete = objective.Progress ~= nil
+            and objective.ProgressGoal ~= nil
+            and objective.Progress >= objective.ProgressGoal
+        if not isComplete and objective.Stat ~= "KILL" then
+            isComplete = RYU_STATE.objectiveHasVisibleCompletion(objective.Source)
+        elseif not isComplete and objective.Stat == "KILL" and objective.Source then
+            isComplete = RYU_STATE.objectiveHasVisibleCompletion(objective.Source)
+        end
+
+        if isComplete then
+            completedCount += 1
+        end
+
+        local marker = isComplete and "[OK] " or "[PENDENTE] "
+        if objective.Stat == "KILL" then
+            table.insert(summaryParts, marker .. objective.Text .. (objective.Progress ~= nil
+                and (" " .. tostring(objective.Progress) .. "/" .. tostring(objective.ProgressGoal)) or " • AGUARDANDO CONTADOR"))
+        else
+            table.insert(summaryParts, marker .. objective.Stat .. " "
+                .. formatStatNumber(objective.Progress) .. "/" .. formatStatNumber(objective.Goal)
+                .. (isComplete and " • CONCLUIDO"
+                    or (objective.Remaining ~= nil and (" • FALTA " .. formatStatNumber(objective.Remaining))
+                        or " • STAT NAO DETECTADO")))
+        end
+
+        table.insert(objectives, objective)
+    end
+
+    table.sort(objectives, function(a, b)
+        return (RYU_STATE.QUEST_STAT_PRIORITY[a.Stat] or 99) < (RYU_STATE.QUEST_STAT_PRIORITY[b.Stat] or 99)
+    end)
+
+    RYU_STATE.activeQuestSummary = "MAIN QUEST • TIER " .. tostring(selectedTier.Tier)
+    RYU_STATE.activeQuestProgressSummary = table.concat(summaryParts, " | ")
+    RYU_STATE.activeQuestCompletionSummary = tostring(completedCount) .. "/" .. tostring(#objectives) .. " OBJETIVOS CONCLUIDOS"
+    RYU_STATE.HUNT.ActiveQuestSummary = RYU_STATE.activeQuestSummary
+    if RYU_STATE.activeQuestNameLabel and RYU_STATE.activeQuestNameLabel.Parent then
+        RYU_STATE.activeQuestNameLabel.Text = RYU_STATE.activeQuestSummary
+        RYU_STATE.activeQuestProgressLabel.Text = RYU_STATE.activeQuestCompletionSummary .. " • " .. RYU_STATE.activeQuestProgressSummary
+    end
+
+    return objectives
+end
+local function isQuestObjectiveComplete(objective)
+    if objective.Progress ~= nil and objective.ProgressGoal ~= nil
+        and objective.Progress >= objective.ProgressGoal then
+        return true
+    end
+
+    if RYU_STATE.objectiveHasVisibleCompletion(objective.Source) then
+        return true
+    end
+
+    if objective.Stat == "KILL" then
+        -- Combat objectives require visible progress or a completed marker.
+        return false
+    end
+
+    local currentValue = readPlayerStatValue(objective.Stat)
+    return currentValue ~= nil and currentValue >= objective.Goal
+end
+
+RYU_STATE.QUEST_WEIGHT.chooseQuestObjective = function(incomplete)
+    if #incomplete == 0 then return nil end
+
+    if RYU_STATE.SMART_TRAINING.QuestPriorityMode ~= "AUTO" then
+        for _, objective in ipairs(incomplete) do
+            if objective.Stat == RYU_STATE.SMART_TRAINING.QuestPriorityMode then
+                return objective
+            end
+        end
+    end
+
+    -- AUTO preserves the built-in order: BT, FS, PSY, MS, JF.
+    table.sort(incomplete, function(a, b)
+        return (RYU_STATE.QUEST_STAT_PRIORITY[a.Stat] or 99) < (RYU_STATE.QUEST_STAT_PRIORITY[b.Stat] or 99)
+    end)
+
+    return incomplete[1]
+end
+
+local function findVisibleButtonByText(terms)
+    for _, root in ipairs(getQuestGuiRoots()) do
+        local ok, descendants = true, RYU_STATE.getCachedDescendants(root, 0.35)
+
+        if ok then
+            for _, object in ipairs(descendants) do
+                if object:IsA("GuiButton")
+                    and not (RYU_STATE.gui and object:IsDescendantOf(RYU_STATE.gui))
+                    and isGuiVisible(object) then
+
+                    local text = collectGuiText(object):lower()
+                    local name = (object.Name or ""):lower()
+                    for _, term in ipairs(terms) do
+                        if text:find(term, 1, true) or name:find(term, 1, true) then
+                            return object
+                        end
+                    end
+                end
+            end
+        end
+    end
+
+    return nil
+end
+
+local function tryOpenQuestCategory(category)
+    local categoryLower = category:lower()
+    local button = findVisibleButtonByText({categoryLower .. " quests", categoryLower})
+
+    if button then
+        local context = getNearbyGuiContext(button, 4):lower()
+        if context:find("quest", 1, true) or button.Name:lower():find("quest", 1, true) then
+            return clickChainMenuTarget(button)
+        end
+    end
+
+    local questButton = findVisibleButtonByText({"quests", "quest"})
+    if questButton then
+        local clicked = clickChainMenuTarget(questButton)
+        if clicked then
+            task.wait(RYU_STATE.CONFIG.QUEST_MENU_TRANSITION_DELAY)
+            button = findVisibleButtonByText({categoryLower .. " quests", categoryLower})
+            if button then
+                return clickChainMenuTarget(button)
+            end
+        end
+    end
+
+    return false
+end
+
+local function questCardHasCompletedProgress(button)
+    local current = button
+
+    for depth = 1, 5 do
+        current = current and current.Parent
+        if not current then break end
+
+        local context = collectGuiText(current):lower()
+
+        if context:find("complete", 1, true)
+            or context:find("completed", 1, true)
+            or context:find("100%", 1, true)
+            or context:find("ready to claim", 1, true) then
+            return true
+        end
+
+        local leftToken, rightToken = context:match("([%d][%d%.,]*%s*[A-Za-z]*)%s*/%s*([%d][%d%.,]*%s*[A-Za-z]*)")
+        if leftToken and rightToken then
+            local leftValue = parseQuestNumberToken(leftToken)
+            local rightValue = parseQuestNumberToken(rightToken)
+            if leftValue and rightValue and rightValue > 0 and leftValue >= rightValue then
+                return true
+            end
+        end
+
+        local descendants = RYU_STATE.getCachedDescendants(current, 0.20)
+
+        if descendants then
+            for _, descendant in ipairs(descendants) do
+                if descendant:IsA("Frame") or descendant:IsA("ScrollingFrame") then
+                    local name = descendant.Name:lower()
+                    if name:find("fill", 1, true) or name:find("progress", 1, true) then
+                        local parent = descendant.Parent
+                        if parent and parent:IsA("GuiObject") then
+                            local parentWidth = parent.AbsoluteSize.X
+                            local fillWidth = descendant.AbsoluteSize.X
+                            if parentWidth > 0 and fillWidth / parentWidth >= 0.995 then
+                                return true
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+
+    return false
+end
+
+local function collectClaimableQuests(category)
+    local claimables = {}
+    local categoryLower = category:lower()
+
+    for _, root in ipairs(getQuestGuiRoots()) do
+        local ok, descendants = true, RYU_STATE.getCachedDescendants(root, 0.35)
+
+        if ok then
+            for _, object in ipairs(descendants) do
+                if object:IsA("GuiButton")
+                    and not (RYU_STATE.gui and object:IsDescendantOf(RYU_STATE.gui))
+                    and isGuiVisible(object)
+                    and object.Active then
+
+                    local text = collectGuiText(object):lower()
+                    local isClaim = text:find("claim", 1, true) ~= nil
+                        and not text:find("claimed", 1, true)
+
+                    if isClaim then
+                        local context = getNearbyGuiContext(object, 3):lower()
+                        local buttonPath = ""
+                        pcall(function()
+                            buttonPath = object:GetFullName():lower()
+                        end)
+                        local hasWrongCategory = (categoryLower == "daily" and buttonPath:find("weekly", 1, true))
+                            or (categoryLower == "weekly" and buttonPath:find("daily", 1, true))
+
+                        -- Prefer the active visible page. Only use ancestry-based
+                        -- category exclusion when the button path itself identifies it.
+                        if not hasWrongCategory and questCardHasCompletedProgress(object) then
+                            table.insert(claimables, object)
+                        end
+                    end
+                end
+            end
+        end
+    end
+
+    return claimables
+end
+
+local function clickAvailableClaims(category)
+    local claimables = collectClaimableQuests(category)
+    local clickedCount = 0
+
+    for _, button in ipairs(claimables) do
+        if RYU_STATE.cleaned or not RYU_STATE.autoClaimQuestsEnabled then break end
+
+        local lastClick = RYU_STATE.claimedButtonTimes[button] or 0
+        if os.clock() - lastClick >= RYU_STATE.CONFIG.QUEST_CLAIM_BUTTON_COOLDOWN then
+            local clicked = clickChainMenuTarget(button)
+            if clicked then
+                RYU_STATE.claimedButtonTimes[button] = os.clock()
+                clickedCount += 1
+                task.wait(RYU_STATE.CONFIG.QUEST_CLAIM_CLICK_DELAY)
+            end
+        end
+    end
+
+    return clickedCount
+end
+
+local function autoClaimCycle()
+    if RYU_STATE.cleaned or not RYU_STATE.autoClaimQuestsEnabled or RYU_STATE.autoClaimBusy
+        or RYU_STATE.AUTOMATION_MANAGER.IsBlocked("CLAIM") then return end
+    RYU_STATE.autoClaimBusy = true
+
+    local okRun, runError = pcall(function()
+        local total = 0
+        local dailyOpened = tryOpenQuestCategory("Daily")
+
+        if dailyOpened then
+            task.wait(RYU_STATE.CONFIG.QUEST_MENU_TRANSITION_DELAY)
+            total += clickAvailableClaims("Daily")
+        end
+
+        if not RYU_STATE.cleaned and RYU_STATE.autoClaimQuestsEnabled then
+            local weeklyOpened = tryOpenQuestCategory("Weekly")
+            if weeklyOpened then
+                task.wait(RYU_STATE.CONFIG.QUEST_MENU_TRANSITION_DELAY)
+                total += clickAvailableClaims("Weekly")
+            end
+
+            RYU_STATE.lastQuestMenuOpenAt = 0
+            if total > 0 then
+                questSetStatus("CLAIMED " .. total .. " DAILY/WEEKLY REWARD(S)", RYU_STATE.COLORS.Green)
+                print("[RYU] Auto Claim collected " .. total .. " quest reward(s).")
+            elseif dailyOpened or weeklyOpened then
+                questSetStatus("SCANNED DAILY + WEEKLY", RYU_STATE.COLORS.Sub)
+            else
+                questSetStatus("OPEN QUESTS MENU • DAILY + WEEKLY", RYU_STATE.COLORS.Amber)
+            end
+        end
+    end)
+
+    RYU_STATE.autoClaimBusy = false
+    if not okRun then
+        warn("[RYU] Auto Claim cycle failed:", runError)
+        questSetStatus("AUTO CLAIM ERROR", RYU_STATE.COLORS.Accent)
+    end
+end
+
+local function pressQuestKey(keyCode)
+    if type(RYU_STATE.isRbxActive) == "function" then
+        local ok, active = pcall(RYU_STATE.isRbxActive)
+        if not ok or active ~= true then return false end
+    end
+
+    if type(RYU_STATE.keyClick) == "function" then
+        local ok = pcall(RYU_STATE.keyClick, keyCode)
+        if ok then return true end
+    end
+
+    if type(RYU_STATE.keyPress) == "function" and type(keyRelease) == "function" then
+        local downOk = pcall(RYU_STATE.keyPress, keyCode)
+        task.wait(0.06)
+        task.wait(RYU_STATE.CONFIG.QUEST_KEY_HOLD_DELAY)
+        local upOk = pcall(keyRelease, keyCode)
+        return downOk and upOk
+    end
+
+    return false
+end
+
+-- Keep the helper implementation in a do-scope: Luau scripts have a finite
+-- local-register budget, and the main hub already contains many UI locals.
+do
+    local function normalizeWeightText(value)
+        return tostring(value or ""):lower():gsub("[^%w]", "")
+    end
+
+    local weights = {
+        {Name = "100 LB", MS = 100, JF = 500},
+        {Name = "1 TON", MS = 5000, JF = 10000},
+        {Name = "10 TON", MS = 10000, JF = 20000},
+        {Name = "100 TON", MS = 50000, JF = 50000},
+        {Name = "1K TON", MS = 250000, JF = 250000},
+        {Name = "10K TON", MS = 1000000, JF = 1000000},
+        {Name = "100K TON", MS = 5000000, JF = 5000000},
+        {Name = "1M TON", MS = 25000000, JF = 25000000},
+        {Name = "10M TON", MS = 100000000, JF = 100000000},
+    }
+
+    local function getBestWeight()
+        local movementSpeed = readPlayerStatValue("MS") or 0
+        local jumpForce = readPlayerStatValue("JF") or 0
+        local selected = nil
+
+        for _, weight in ipairs(weights) do
+            if movementSpeed >= weight.MS and jumpForce >= weight.JF then
+                selected = weight
+            else
+                break
+            end
+        end
+
+        return selected
+    end
+
+    local function findWeightMenuTarget(weightName)
+        local targetName = normalizeWeightText(weightName)
+
+        for _, root in ipairs(getGameGuiRoots()) do
+            local ok, descendants = pcall(function()
+                return root:GetDescendants()
+            end)
+
+            if ok then
+                for _, object in ipairs(descendants) do
+                    if object:IsA("GuiButton")
+                        and not (RYU_STATE.gui and object:IsDescendantOf(RYU_STATE.gui))
+                        and isGuiVisible(object) then
+
+                        local buttonText = normalizeWeightText(collectGuiText(object))
+                        local buttonName = normalizeWeightText(object.Name)
+
+                        if buttonText:find(targetName, 1, true)
+                            or buttonName:find(targetName, 1, true) then
+                            return object
+                        end
+                    end
+                end
+
+                -- Icon-only fallback: use a clearly identified weight menu
+                -- and its nine visible choices in visual order.
+                for _, container in ipairs(descendants) do
+                    if (container:IsA("Frame") or container:IsA("ScrollingFrame"))
+                        and not (RYU_STATE.gui and container:IsDescendantOf(RYU_STATE.gui))
+                        and isGuiVisible(container) then
+
+                        local context = normalizeWeightText(getAncestorGuiText(container, root))
+                        if context:find("weight", 1, true)
+                            or context:find("dumbbell", 1, true) then
+
+                            local buttons = {}
+                            for _, child in ipairs(container:GetDescendants()) do
+                                if child:IsA("GuiButton")
+                                    and not (RYU_STATE.gui and child:IsDescendantOf(RYU_STATE.gui))
+                                    and isGuiVisible(child) then
+
+                                    local childText = normalizeWeightText(collectGuiText(child))
+                                    if not childText:find("close", 1, true)
+                                        and not childText:find("exit", 1, true)
+                                        and not childText:find("cancel", 1, true) then
+                                        table.insert(buttons, child)
+                                    end
+                                end
+                            end
+
+                            if #buttons == #weights then
+                                table.sort(buttons, function(a, b)
+                                    if a.LayoutOrder ~= b.LayoutOrder
+                                        and a.LayoutOrder ~= 0
+                                        and b.LayoutOrder ~= 0 then
+                                        return a.LayoutOrder < b.LayoutOrder
+                                    end
+                                    if a.AbsolutePosition.Y ~= b.AbsolutePosition.Y then
+                                        return a.AbsolutePosition.Y < b.AbsolutePosition.Y
+                                    end
+                                    return a.AbsolutePosition.X < b.AbsolutePosition.X
+                                end)
+
+                                for index, weight in ipairs(weights) do
+                                    if weight.Name == weightName then
+                                        return buttons[index]
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+
+        return nil
+    end
+
+    RYU_STATE.QUEST_WEIGHT.releaseMotion = function()
+        local keyCode = RYU_STATE.QUEST_WEIGHT.motionKey
+        if not keyCode then return true end
+
+        local released = false
+        if type(keyRelease) == "function" then
+            released = pcall(keyRelease, keyCode)
+        end
+
+        RYU_STATE.QUEST_WEIGHT.motionKey = nil
+        return released
+    end
+
+    RYU_STATE.QUEST_WEIGHT.holdMotion = function(keyCode)
+        if RYU_STATE.QUEST_WEIGHT.motionKey == keyCode then
+            return true
+        end
+
+        RYU_STATE.QUEST_WEIGHT.releaseMotion()
+
+        if type(RYU_STATE.isRbxActive) == "function" then
+            local activeOk, active = pcall(RYU_STATE.isRbxActive)
+            if not activeOk or active ~= true then
+                return false
+            end
+        end
+
+        if type(RYU_STATE.keyPress) ~= "function" or type(keyRelease) ~= "function" then
+            return false
+        end
+
+        local pressed = pcall(RYU_STATE.keyPress, keyCode)
+        if pressed then
+            RYU_STATE.QUEST_WEIGHT.motionKey = keyCode
+        end
+        return pressed
+    end
+
+    RYU_STATE.QUEST_WEIGHT.tapKey = function(keyCode, holdSeconds)
+        if type(RYU_STATE.isRbxActive) == "function" then
+            local activeOk, active = pcall(RYU_STATE.isRbxActive)
+            if not activeOk or active ~= true then return false end
+        end
+
+        if type(RYU_STATE.keyPress) ~= "function" or type(keyRelease) ~= "function" then
+            if type(RYU_STATE.keyClick) == "function" then
+                return pcall(RYU_STATE.keyClick, keyCode)
+            end
+            return false
+        end
+
+        local downOk = pcall(RYU_STATE.keyPress, keyCode)
+        task.wait(math.max(0.05, holdSeconds or RYU_STATE.CONFIG.WEIGHT_ACTION_HOLD))
+        task.wait(RYU_STATE.CONFIG.QUEST_KEY_HOLD_DELAY)
+        local upOk = pcall(keyRelease, keyCode)
+        return downOk and upOk
+    end
+
+    RYU_STATE.QUEST_WEIGHT.jumpBurst = function()
+        local taps = 5
+        for index = 1, taps do
+            if RYU_STATE.cleaned or not RYU_STATE.autoQuestEnabled then
+                return false
+            end
+            if not RYU_STATE.QUEST_WEIGHT.tapKey(0x20, 0.12) then
+                return false
+            end
+            if index < taps then
+                task.wait(RYU_STATE.CONFIG.QUEST_JUMP_INTERVAL)
+            end
+        end
+        return true
+    end
+
+    RYU_STATE.QUEST_WEIGHT.equipBest = function()
+        if RYU_STATE.QUEST_WEIGHT.menuBusy then
+            return false, "WEIGHT MENU BUSY"
+        end
+
+        local weight = getBestWeight()
+        if not weight then
+            RYU_STATE.QUEST_WEIGHT.lastName = nil
+            return true, "NO WEIGHT"
+        end
+
+        if RYU_STATE.QUEST_WEIGHT.lastName == weight.Name then
+            return true, weight.Name
+        end
+
+        RYU_STATE.QUEST_WEIGHT.menuBusy = true
+        local result = false
+        local resultName = weight.Name
+
+        local okRun, runError = pcall(function()
+            if not pressQuestKey(RYU_STATE.CONFIG.WEIGHT_MENU_KEYCODE) then
+                resultName = "WEIGHT MENU INPUT UNAVAILABLE"
+                return
+            end
+
+            task.wait(RYU_STATE.CONFIG.WEIGHT_MENU_OPEN_DELAY)
+
+            local deadline = os.clock() + RYU_STATE.CONFIG.WEIGHT_MENU_TIMEOUT
+            local target = nil
+
+            repeat
+                target = findWeightMenuTarget(weight.Name)
+                if target then break end
+                task.wait(0.1)
+            until os.clock() >= deadline or RYU_STATE.cleaned or not RYU_STATE.autoQuestEnabled
+
+            if not target then
+                resultName = "WEIGHT OPTION NOT FOUND"
+                return
+            end
+
+            local clicked = clickChainMenuTarget(target)
+            if clicked then
+                RYU_STATE.QUEST_WEIGHT.lastName = weight.Name
+                result = true
+            else
+                resultName = "WEIGHT CLICK FAILED"
+            end
+        end)
+
+        RYU_STATE.QUEST_WEIGHT.menuBusy = false
+
+        if not okRun then
+            warn("[RYU] Auto Quest weight selection failed:", runError)
+            return false, "WEIGHT SELECT ERROR"
+        end
+
+        return result, resultName
+    end
+end
+
+local function findSathModel()
+    if RYU_STATE.cachedSathModel and RYU_STATE.cachedSathModel.Parent then
+        return RYU_STATE.cachedSathModel
+    end
+
+    local ok, descendants = pcall(function()
+        return workspace:GetDescendants()
+    end)
+    if not ok then return nil end
+
+    for _, object in ipairs(descendants) do
+        if object:IsA("Model") then
+            local name = normalizeAreaName(object.Name)
+            if name == "sath" or name == "sathopian" or name:find("sathopian", 1, true) then
+                RYU_STATE.cachedSathModel = object
+                return object
+            end
+        end
+    end
+
+    return nil
+end
+
+local function getSathRoot(model)
+    if not model then return nil end
+    return model:FindFirstChild("HumanoidRootPart")
+        or model.PrimaryPart
+        or model:FindFirstChildWhichIsA("BasePart", true)
+end
+
+local function isSathDialogueVisible()
+    for _, root in ipairs(getQuestGuiRoots()) do
+        local ok, descendants = true, RYU_STATE.getCachedDescendants(root, 0.35)
+
+        if ok then
+            for _, object in ipairs(descendants) do
+                if object:IsA("GuiObject") and isGuiVisible(object) then
+                    local name = object.Name:lower()
+                    if name:find("dialog", 1, true) or name:find("conversation", 1, true) then
+                        local context = collectGuiText(object):lower()
+                        if context ~= "" then return true end
+                    end
+
+                    if object:IsA("TextLabel") or object:IsA("TextButton") then
+                        local text = (object.Text or ""):lower()
+                        if text:find("click", 1, true) and text:find("continue", 1, true) then
+                            return true
+                        end
+                        if text:find("space to continue", 1, true) then
+                            return true
+                        end
+                    end
+                end
+            end
+        end
+    end
+
+    return false
+end
+
+local function interactWithSath()
+    if RYU_STATE.cleaned or RYU_STATE.questInteractionBusy or RYU_STATE.AUTOMATION_MANAGER.IsBlocked("SATH") then return false end
+    if os.clock() - RYU_STATE.lastSathInteractionAt < RYU_STATE.CONFIG.QUEST_SATH_COOLDOWN then return false end
+
+    local model = findSathModel()
+    local npcRoot = getSathRoot(model)
+    if not model or not npcRoot then
+        questSetStatus("SATH NPC NOT FOUND", RYU_STATE.COLORS.Amber)
+        local now = os.clock()
+        if now - RYU_STATE.lastQuestDiagnosticAt >= 20 then
+            RYU_STATE.lastQuestDiagnosticAt = now
+            warn("[RYU] Sath model/root not found in Workspace; quest automation is waiting for a detectable NPC.")
+        end
+        return false
+    end
+
+    RYU_STATE.questInteractionBusy = true
+    RYU_STATE.lastSathInteractionAt = os.clock()
+    local tierBeingClaimed = RYU_STATE.MAIN_QUEST.ActiveTier
+
+    task.spawn(function()
+        local okRun, runError = pcall(function()
+            local character = RYU_STATE.player.Character
+            local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+            local root = character and character:FindFirstChild("HumanoidRootPart")
+
+            if not character or not humanoid or not root or humanoid.Health <= 0 then
+                return
+            end
+
+            -- Move next to Sath using the live NPC position, not a guessed coordinate.
+            local distance = (root.Position - npcRoot.Position).Magnitude
+            if distance > 10 then
+                local targetPosition = npcRoot.Position - (npcRoot.CFrame.LookVector * 4)
+                local targetCFrame = CFrame.lookAt(targetPosition, npcRoot.Position)
+                local moved = pcall(function()
+                    character:PivotTo(targetCFrame)
+                    root.AssemblyLinearVelocity = Vector3.zero
+                    root.AssemblyAngularVelocity = Vector3.zero
+                end)
+                if moved then
+                    RYU_STATE.lastAliveCFrame = targetCFrame
+                    task.wait(RYU_STATE.CONFIG.QUEST_DIALOG_MOVE_DELAY)
+                end
+            end
+
+            local interactionTriggered = false
+            for _, descendant in ipairs(model:GetDescendants()) do
+                if descendant:IsA("ProximityPrompt") then
+                    if type(RYU_STATE.fireProximityPrompt) == "function" then
+                        interactionTriggered = pcall(RYU_STATE.fireProximityPrompt, descendant)
+                    else
+                        local beginOk = pcall(function() descendant:InputHoldBegin() end)
+                        task.wait(math.max(0.1, descendant.HoldDuration))
+                        local endOk = pcall(function() descendant:InputHoldEnd() end)
+                        interactionTriggered = beginOk and endOk
+                    end
+                    if interactionTriggered then break end
+                elseif descendant:IsA("ClickDetector") and type(RYU_STATE.fireClickDetector) == "function" then
+                    interactionTriggered = pcall(RYU_STATE.fireClickDetector, descendant)
+                    if interactionTriggered then break end
+                end
+            end
+
+            if not interactionTriggered then
+                interactionTriggered = pressQuestKey(0x45) -- E interaction fallback
+            end
+
+            task.wait(RYU_STATE.CONFIG.QUEST_DIALOG_START_DELAY)
+
+            local advanced = 0
+            local dialogueDetected = isSathDialogueVisible()
+
+            while not RYU_STATE.cleaned and RYU_STATE.autoQuestEnabled and dialogueDetected and advanced < 12 do
+                local continueButton = findVisibleButtonByText({"continue", "next"})
+                local advancedStep = false
+
+                if continueButton then
+                    advancedStep = clickChainMenuTarget(continueButton)
+                else
+                    advancedStep = pressQuestKey(0x20) -- Space, only when dialogue is detected
+                end
+
+                if not advancedStep then break end
+                advanced += 1
+                task.wait(RYU_STATE.CONFIG.QUEST_DIALOG_STEP_DELAY)
+                dialogueDetected = isSathDialogueVisible()
+            end
+
+            if dialogueDetected then
+                questSetStatus("SATH DIALOGUE NEEDS REVIEW", RYU_STATE.COLORS.Amber)
+            elseif interactionTriggered then
+                questSetStatus("SATH INTERACTION SENT", RYU_STATE.COLORS.Green)
+            else
+                questSetStatus("SATH INTERACTION NOT CONFIRMED", RYU_STATE.COLORS.Amber)
+            end
+
+            -- Persist the tier only after an interaction was sent and any detected
+            -- dialogue has closed. A visible next-tier marker is stronger evidence.
+            if interactionTriggered and not dialogueDetected and type(tierBeingClaimed) == "number" then
+                task.wait(0.5)
+                local nextVisibleTier = RYU_STATE.MAIN_QUEST.ReadTierHint()
+                local claimConfirmed = (nextVisibleTier and nextVisibleTier > tierBeingClaimed)
+                    or advanced > 0
+
+                if claimConfirmed then
+                    RYU_STATE.MAIN_QUEST.LastClaimedTier = math.max(
+                        RYU_STATE.MAIN_QUEST.LastClaimedTier or 0,
+                        tierBeingClaimed
+                    )
+                    RYU_STATE.CONFIG.MAIN_QUEST_LAST_CLAIMED_TIER = RYU_STATE.MAIN_QUEST.LastClaimedTier
+                    saveSettings()
+                    RYU_STATE.lastSathObjectiveSignature = nil
+                    print("[RYU QUEST] Sath tier checkpoint saved:", tierBeingClaimed)
+                end
+            end
+
+            print("[RYU] Sath interaction attempted. Prompt/input:", interactionTriggered, "dialogue steps:", advanced)
+        end)
+
+        RYU_STATE.questInteractionBusy = false
+        if not okRun then
+            warn("[RYU] Sath interaction error:", runError)
+            questSetStatus("SATH INTERACTION ERROR", RYU_STATE.COLORS.Accent)
+        end
+    end)
+
+    return true
+end
+
+-- Quest FS targets are spherical/raised landmarks. Resolve their actual top
+-- surface instead of using the model pivot/side position returned by the area
+-- locator; this keeps the character above the target and off the lower map.
+local function resolveQuestAnchorTopPosition(anchor, character)
+    if not anchor or type(anchor.AnchorNames) ~= "table" then
+        return nil
+    end
+
+    local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+    local root = character and character:FindFirstChild("HumanoidRootPart")
+    if not humanoid or not root then
+        return nil
+    end
+
+    local cacheKey = "QUEST_ANCHOR_TOP_" .. tostring(anchor.Name)
+    local bestPosition = RYU_STATE.areaAnchorCache[cacheKey]
+
+    -- This resolver used to walk the entire Workspace every Auto Quest cycle.
+    -- Resolve once, then reuse the world-space top point until the script reloads.
+    if not bestPosition then
+        local now = os.clock()
+        if now < (RYU_STATE.areaAnchorRetryAt[cacheKey] or 0) then
+            return nil
+        end
+        RYU_STATE.areaAnchorRetryAt[cacheKey] = now + 15
+
+        local aliases = {}
+        for _, alias in ipairs(anchor.AnchorNames) do
+            aliases[#aliases + 1] = normalizeAreaName(alias)
+        end
+
+        local bestScore = -math.huge
+        local stack = workspace:GetChildren()
+        local processed = 0
+
+        while #stack > 0 and not RYU_STATE.cleaned do
+            local object = stack[#stack]
+            stack[#stack] = nil
+
+            local childrenOk, children = pcall(function()
+                return object:GetChildren()
+            end)
+            if childrenOk then
+                for _, child in ipairs(children) do
+                    stack[#stack + 1] = child
+                end
+            end
+
+            if object:IsA("Model") or object:IsA("BasePart") then
+                local objectName = normalizeAreaName(object.Name)
+                local matchedAlias = nil
+
+                for _, alias in ipairs(aliases) do
+                    if alias ~= "" and (objectName == alias or objectName:find(alias, 1, true)) then
+                        matchedAlias = alias
+                        break
+                    end
+                end
+
+                if matchedAlias then
+                    local center, topY
+                    local score = (objectName == matchedAlias) and 2000 or 1000
+
+                    if object:IsA("BasePart") then
+                        center = object.Position
+                        topY = object.Position.Y + object.Size.Y * 0.5
+                        score += math.min(object.Size.X * object.Size.Z, 100000) / 100000
+                    else
+                        local boxOk, boxCFrame, boxSize = pcall(function()
+                            return object:GetBoundingBox()
+                        end)
+                        if boxOk and boxCFrame and boxSize then
+                            center = boxCFrame.Position
+                            topY = center.Y + boxSize.Y * 0.5
+                            score += math.min(boxSize.X * boxSize.Z, 100000) / 100000
+                        end
+                    end
+
+                    if center and topY and score > bestScore then
+                        bestScore = score
+                        bestPosition = Vector3.new(center.X, topY, center.Z)
+                    end
+                end
+            end
+
+            processed += 1
+            if processed % RYU_STATE.CONFIG.WORLD_SCAN_BATCH_SIZE == 0 then
+                task.wait()
+            end
+        end
+
+        if bestPosition then
+            RYU_STATE.areaAnchorCache[cacheKey] = bestPosition
+            RYU_STATE.areaAnchorRetryAt[cacheKey] = nil
+        end
+    end
+
+    if not bestPosition then
+        return nil
+    end
+
+    local standingClearance = humanoid.HipHeight + (root.Size.Y * 0.5) + 3
+    return Vector3.new(bestPosition.X, bestPosition.Y + standingClearance, bestPosition.Z)
+end
+
+local function resolveQuestAnchor(anchor, character)
+    return resolveQuestAnchorTopPosition(anchor, character)
+end
+
+local function teleportQuestAnchor(character, anchor)
+    if RYU_STATE.AUTOMATION_MANAGER.IsBlocked("QUEST") then return false end
+    if not character or RYU_STATE.player.Character ~= character then return false end
+
+    local humanoid = character:FindFirstChildOfClass("Humanoid")
+    local root = character:FindFirstChild("HumanoidRootPart")
+    if not humanoid or not root or humanoid.Health <= 0 then return false end
+
+    local position = resolveQuestAnchor(anchor, character)
+    if not position then
+        questSetStatus("ANCHOR NOT FOUND: " .. anchor.Name, RYU_STATE.COLORS.Amber)
+        return false
+    end
+
+    local destination = CFrame.new(position) * CFrame.Angles(0, math.rad(root.Orientation.Y), 0)
+    local now = os.clock()
+    local anchorChanged = RYU_STATE.questTrainingAnchorName ~= anchor.Name
+    local distanceFromAnchor = (root.Position - position).Magnitude
+    local shouldCorrectPosition = distanceFromAnchor > 24
+        and now - (RYU_STATE.lastQuestAnchorCorrectionAt or 0) >= 8
+
+    if anchorChanged or shouldCorrectPosition then
+        local ok = pcall(function()
+            character:PivotTo(destination)
+            root.AssemblyLinearVelocity = Vector3.zero
+            root.AssemblyAngularVelocity = Vector3.zero
+        end)
+        if not ok then return false end
+        RYU_STATE.lastAliveCFrame = destination
+        RYU_STATE.questTrainingAnchorName = anchor.Name
+        RYU_STATE.lastQuestAnchorCorrectionAt = now
+        print("[RYU] Auto Quest landed above target ->", anchor.Name, "at", position)
+    end
+
+    return true
+end
+
+local function hasFlyAccess()
+    local containers = {
+        RYU_STATE.player.Character,
+        RYU_STATE.player:FindFirstChildOfClass("Backpack"),
+        RYU_STATE.player:FindFirstChildOfClass("PlayerGui"),
+    }
+
+    for _, container in ipairs(containers) do
+        if container then
+            local descendants = {container}
+            local found = RYU_STATE.getCachedDescendants(container, 0.50)
+            if found then
+                for _, object in ipairs(found) do
+                    table.insert(descendants, object)
+                end
+            end
+
+            for _, object in ipairs(descendants) do
+                local name = normalizeStatName(object.Name)
+                if name == "fly" or name == "flight" or name == "flyskill" then
+                    if object:IsA("Tool") then return true end
+                    if object:IsA("BoolValue") and object.Value then return true end
+                    if object:IsA("StringValue") and tostring(object.Value):lower() == "true" then return true end
+                end
+            end
+        end
+    end
+
+    -- Tier 9 unlocks Fly after the player reaches both 10K JF and 10K PSY.
+    local psy = readPlayerStatValue("PSY") or 0
+    local jf = readPlayerStatValue("JF") or 0
+    return psy >= 10e3 and jf >= 10e3
+end
+
+local function findTrainingToolForQuest(statKey)
+    local aliases = {
+        -- "Punch" is intentionally excluded: it is the combat skill, not the FS training punch.
+        FS = {"fist training", "fisttraining", "punching", "fist strength training", "fiststrengthtraining"},
+        BT = {"push up", "pushup", "body toughness"},
+        PSY = {"meditate", "psychic"},
+    }
+
+    local names = aliases[statKey]
+    if not names then return nil end
+
+    local containers = {RYU_STATE.player.Character, RYU_STATE.player:FindFirstChildOfClass("Backpack")}
+
+    -- Pass 1: exact tool-name match, with Punching first for Fist Strength.
+    for _, alias in ipairs(names) do
+        for _, container in ipairs(containers) do
+            if container then
+                for _, child in ipairs(container:GetChildren()) do
+                    if child:IsA("Tool") and child.Name:lower() == alias then
+                        return child
+                    end
+                end
+            end
+        end
+    end
+
+    -- Pass 2: safe partial matches; FS still never matches the combat Punch skill.
+    for _, alias in ipairs(names) do
+        for _, container in ipairs(containers) do
+            if container then
+                for _, child in ipairs(container:GetChildren()) do
+                    if child:IsA("Tool") and child.Name:lower():find(alias, 1, true) then
+                        return child
+                    end
+                end
+            end
+        end
+    end
+
+    return nil
+end
+
+local function activateQuestTrainingTool(statKey)
+    local character = RYU_STATE.player.Character
+    local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+    if not character or not humanoid or humanoid.Health <= 0 then return false end
+
+    local tool = findTrainingToolForQuest(statKey)
+    if not tool then return false end
+
+    if tool.Parent ~= character then
+        local equipped = pcall(function()
+            humanoid:EquipTool(tool)
+        end)
+        if not equipped then return false end
+        task.wait(RYU_STATE.CONFIG.TOOL_EQUIP_SETTLE_DELAY)
+    end
+
+    local ok = pcall(function()
+        tool:Activate()
+    end)
+    return ok
+end
+
+-- Auto Dumbbell v21.7:
+-- Slot 6 is the dumbbell picker trigger, NOT a dumbbell training Tool.
+-- Select the highest FS-eligible Weight I-VII in the picker, then train FS
+-- through the real Punching training Tool (the first hotbar skill).
+do
+    local dumbbellRequirements = {
+        [1] = 250e12,   -- 250T
+        [2] = 30e15,    -- 30Qa
+        [3] = 3e18,     -- 3Qi
+        [4] = 300e18,   -- 300Qi
+        [5] = 35e21,    -- 35Sx
+        [6] = 3.5e24,   -- 3.5Sp
+        [7] = 400e24,   -- 400Sp
+    }
+    local romanRanks = {"I", "II", "III", "IV", "V", "VI", "VII"}
+    local menuBusy = false
+    local selectedRank = nil
+    local lastCharacter = nil
+    local nextTrainAt = 0
+    local nextMenuRetryAt = 0
+    local pendingFsCheck = nil
+    local cachedActivationTool = nil
+
+    local function normalizeDumbbellText(value)
+        return tostring(value or ""):lower()
+            :gsub("Ⅶ", "vii")
+            :gsub("Ⅵ", "vi")
+            :gsub("Ⅴ", "v")
+            :gsub("Ⅳ", "iv")
+            :gsub("Ⅲ", "iii")
+            :gsub("Ⅱ", "ii")
+            :gsub("Ⅰ", "i")
+            :gsub("[^%w]", "")
+    end
+
+    local function rankLabelMatches(compactText, family, rank)
+        local roman = romanRanks[rank]:lower()
+        local candidates = {family .. roman, family .. tostring(rank)}
+        for _, candidate in ipairs(candidates) do
+            local cursor = 1
+            while true do
+                local first = compactText:find(candidate, cursor, true)
+                if not first then break end
+                local after = compactText:sub(first + #candidate)
+                local validSuffix = after == ""
+                    or after:match("^button")
+                    or after:match("^option")
+                    or after:match("^item")
+                    or after:match("^entry")
+                    or after:match("^select")
+                    or after:match("^frame")
+                    or after:match("^icon")
+                    or after:match("^locked")
+                    or after:match("^unlocked")
+                    or after:match("^selected")
+                    or after:match("^equipped")
+                    or after:match("^x")
+                    or after:match("^%d")
+                if validSuffix then return true end
+                cursor = first + 1
+            end
+        end
+        return false
+    end
+
+    local function getDumbbellRankFromText(value)
+        local compact = normalizeDumbbellText(value)
+        if compact == "" then return nil end
+
+        -- Descending rank order prevents Weight I from matching Weight II-VII.
+        for rank = 7, 1, -1 do
+            if rankLabelMatches(compact, "dumbbells", rank)
+                or rankLabelMatches(compact, "dumbbell", rank)
+                or rankLabelMatches(compact, "weights", rank)
+                or rankLabelMatches(compact, "weight", rank) then
+                return rank
+            end
+        end
+        return nil
+    end
+
+    local function getDirectDumbbellRank(object)
+        if not object then return nil end
+        local rank = getDumbbellRankFromText(object.Name or "")
+        if rank then return rank end
+
+        if object:IsA("TextButton") or object:IsA("TextLabel") or object:IsA("TextBox") then
+            rank = getDumbbellRankFromText(object.Text or "")
+            if rank then return rank end
+        end
+
+        for _, child in ipairs(object:GetChildren()) do
+            rank = getDumbbellRankFromText(child.Name or "")
+            if rank then return rank end
+            if child:IsA("TextButton") or child:IsA("TextLabel") or child:IsA("TextBox") then
+                rank = getDumbbellRankFromText(child.Text or "")
+                if rank then return rank end
+            end
+        end
+        return nil
+    end
+
+    local function collectDumbbellMenuTargets()
+        local targets = {}
+        local roots = getChainGuiRoots()
+
+        for _, root in ipairs(roots) do
+            local descendants = RYU_STATE.getCachedDescendants(root, 0.30)
+
+            -- First pass: text/name on the option button itself or its direct caption.
+            for _, object in ipairs(descendants) do
+                if object:IsA("GuiButton")
+                    and not (RYU_STATE.gui and object:IsDescendantOf(RYU_STATE.gui))
+                    and isGuiVisible(object) then
+                    local rank = getDirectDumbbellRank(object)
+                    if rank and not targets[rank] then
+                        targets[rank] = object
+                    end
+                end
+            end
+
+            -- Second pass: visible captions inside ImageButtons and nested option cards.
+            for _, object in ipairs(descendants) do
+                if object:IsA("TextLabel")
+                    and not (RYU_STATE.gui and object:IsDescendantOf(RYU_STATE.gui))
+                    and isGuiVisible(object) then
+                    local rank = getDumbbellRankFromText(object.Text or "")
+                    if rank and not targets[rank] then
+                        local target = object
+                        local parent = object.Parent
+                        while parent and parent ~= root do
+                            if parent:IsA("GuiButton") and isGuiVisible(parent) then
+                                target = parent
+                                break
+                            end
+                            parent = parent.Parent
+                        end
+                        if target:IsA("GuiButton") then
+                            targets[rank] = target
+                        end
+                    end
+                end
+            end
+
+            -- Icon-only fallback: accept visual ordering only inside a clearly
+            -- named Dumbbell/Weight picker with exactly seven visible choices.
+            for _, container in ipairs(descendants) do
+                if (container:IsA("Frame") or container:IsA("ScrollingFrame"))
+                    and not (RYU_STATE.gui and container:IsDescendantOf(RYU_STATE.gui))
+                    and isGuiVisible(container) then
+                    local context = normalizeDumbbellText(getAncestorGuiText(container, root))
+                    if context:find("dumbbell", 1, true) or context:find("weight", 1, true) then
+                        local buttons, seen = {}, {}
+                        for _, child in ipairs(container:GetDescendants()) do
+                            if child:IsA("GuiButton")
+                                and not seen[child]
+                                and not (RYU_STATE.gui and child:IsDescendantOf(RYU_STATE.gui))
+                                and isGuiVisible(child) then
+                                seen[child] = true
+                                local childText = normalizeDumbbellText(collectGuiText(child))
+                                if not childText:find("close", 1, true)
+                                    and not childText:find("cancel", 1, true)
+                                    and not childText:find("exit", 1, true) then
+                                    table.insert(buttons, child)
+                                end
+                            end
+                        end
+
+                        if #buttons == 7 then
+                            table.sort(buttons, function(a, b)
+                                if a.LayoutOrder ~= b.LayoutOrder
+                                    and a.LayoutOrder ~= 0
+                                    and b.LayoutOrder ~= 0 then
+                                    return a.LayoutOrder < b.LayoutOrder
+                                end
+                                if a.AbsolutePosition.Y ~= b.AbsolutePosition.Y then
+                                    return a.AbsolutePosition.Y < b.AbsolutePosition.Y
+                                end
+                                return a.AbsolutePosition.X < b.AbsolutePosition.X
+                            end)
+                            for rank = 1, 7 do
+                                if not targets[rank] then targets[rank] = buttons[rank] end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+        return targets
+    end
+
+    local function scanDumbbellMenuState()
+        local targets = collectDumbbellMenuTargets()
+        for rank = 1, 7 do
+            if targets[rank] then
+                return {
+                    IsOpen = true,
+                    Targets = targets,
+                    Target = targets[rank],
+                    Container = targets[rank].Parent,
+                    Source = "EXACT_DUMBBELL_WEIGHT_OPTION",
+                }
+            end
+        end
+        return {IsOpen = false, Targets = targets, Target = nil, Container = nil, Source = nil}
+    end
+
+    local function findDumbbellActivationTool()
+        local containers = {RYU_STATE.player.Character, RYU_STATE.player:FindFirstChildOfClass("Backpack")}
+        local expected = normalizeDumbbellText(RYU_STATE.CONFIG.DUMBBELL_TOOL_TIP)
+        for _, container in ipairs(containers) do
+            if container then
+                for _, child in ipairs(container:GetChildren()) do
+                    if child:IsA("Tool") then
+                        local name = normalizeDumbbellText(child.Name)
+                        local tooltip = normalizeDumbbellText(child.ToolTip)
+                        local hasExactTip = expected ~= "" and tooltip:find(expected, 1, true) ~= nil
+                        local hasNameAnchor = name:find("dumbbell", 1, true) ~= nil
+                            and getDumbbellRankFromText(name) == nil
+                        if hasExactTip or hasNameAnchor then
+                            return child
+                        end
+                    end
+                end
+            end
+        end
+        return nil
+    end
+
+    local function getBestEligibleRank(currentFS)
+        local best = nil
+        for rank = 1, 7 do
+            if currentFS >= dumbbellRequirements[rank] then
+                best = rank
+            else
+                break
+            end
+        end
+        return best
+    end
+
+    local function pressDumbbellMenuKey()
+        if not isRobloxWindowActive() then
+            return false, "Roblox nao esta em primeiro plano; tecla 6 ignorada"
+        end
+
+        if type(RYU_STATE.keyClick) == "function" then
+            local ok = pcall(RYU_STATE.keyClick, RYU_STATE.CONFIG.DUMBBELL_MENU_KEYCODE)
+            if ok then return true end
+        end
+
+        if type(RYU_STATE.keyPress) == "function" and type(keyRelease) == "function" then
+            local downOk = pcall(RYU_STATE.keyPress, RYU_STATE.CONFIG.DUMBBELL_MENU_KEYCODE)
+            task.wait(0.08)
+            local upOk = pcall(keyRelease, RYU_STATE.CONFIG.DUMBBELL_MENU_KEYCODE)
+            if downOk and upOk then return true end
+            return false, "falha na tecla 6"
+        end
+        return false, "API de teclado do Real indisponivel"
+    end
+
+    local function waitForDumbbellMenu(character, timeout)
+        local deadline = os.clock() + math.max(0.1, timeout or RYU_STATE.CONFIG.DUMBBELL_MENU_TIMEOUT)
+        repeat
+            if RYU_STATE.cleaned or not RYU_STATE.autoDumbbellEnabled
+                or RYU_STATE.player.Character ~= character then
+                return false, nil, "abertura cancelada"
+            end
+            local humanoid = character:FindFirstChildOfClass("Humanoid")
+            if not humanoid or humanoid.Health <= 0 then
+                return false, nil, "personagem indisponivel"
+            end
+            local state = scanDumbbellMenuState()
+            if state.IsOpen then return true, state, "menu detectado" end
+            task.wait(0.12)
+        until os.clock() >= deadline
+        return false, nil, "menu de Dumbbells nao apareceu"
+    end
+
+    local function openDumbbellMenu(character, humanoid)
+        local current = scanDumbbellMenuState()
+        if current.IsOpen then return true, current, "menu ja estava aberto" end
+
+        local tool = cachedActivationTool
+        if not tool or not tool.Parent then
+            tool = findDumbbellActivationTool()
+            cachedActivationTool = tool
+        end
+        if not tool then
+            local keySent, keyReason = pressDumbbellMenuKey()
+            if keySent then
+                task.wait(RYU_STATE.CONFIG.DUMBBELL_MENU_OPEN_DELAY)
+                local keyOpened, keyState, keyOpenReason = waitForDumbbellMenu(
+                    character,
+                    RYU_STATE.CONFIG.DUMBBELL_MENU_TIMEOUT
+                )
+                if keyOpened then return true, keyState, "picker aberto pela tecla 6" end
+                return false, nil, keyOpenReason
+            end
+            return false, nil, "Tool do slot 6 nao encontrado; fallback da tecla 6 falhou: " .. tostring(keyReason)
+        end
+
+        print(string.format(
+            "[RYU DUMBBELL] Slot 6 identificado: Name=%s | ToolTip=%s | Parent=%s",
+            tostring(tool.Name),
+            tostring(tool.ToolTip),
+            tool.Parent and tool.Parent:GetFullName() or "nil"
+        ))
+
+        if tool.Parent ~= character then
+            local backpack = RYU_STATE.player:FindFirstChildOfClass("Backpack")
+            if not backpack or tool.Parent ~= backpack then
+                cachedActivationTool = nil
+                return false, nil, "Tool do slot 6 nao esta no Character nem na Backpack"
+            end
+
+            local equipped, equipError = pcall(function()
+                humanoid:EquipTool(tool)
+            end)
+            if not equipped then
+                return false, nil, "Humanoid:EquipTool falhou: " .. tostring(equipError)
+            end
+
+            local equipDeadline = os.clock() + 3.0
+            while not RYU_STATE.cleaned and RYU_STATE.autoDumbbellEnabled
+                and RYU_STATE.player.Character == character and tool.Parent ~= character
+                and os.clock() < equipDeadline do
+                task.wait(0.08)
+            end
+            if tool.Parent ~= character then
+                return false, nil, "Tool do slot 6 nao foi equipado"
+            end
+        end
+
+        local opened, state, reason = waitForDumbbellMenu(
+            character,
+            math.max(0.5, RYU_STATE.CONFIG.DUMBBELL_MENU_OPEN_DELAY)
+        )
+        if opened then return true, state, "picker aberto ao equipar slot 6" end
+
+        if tool.Enabled then
+            local activated, activateError = pcall(function() tool:Activate() end)
+            if activated then
+                opened, state, reason = waitForDumbbellMenu(character, RYU_STATE.CONFIG.DUMBBELL_MENU_TIMEOUT)
+                if opened then return true, state, "picker aberto pelo Tool:Activate" end
+            else
+                warn("[RYU DUMBBELL] Slot 6 Tool:Activate falhou:", activateError)
+            end
+        end
+
+        local keySent, keyReason = pressDumbbellMenuKey()
+        if keySent then
+            task.wait(RYU_STATE.CONFIG.DUMBBELL_MENU_OPEN_DELAY)
+            opened, state, reason = waitForDumbbellMenu(character, RYU_STATE.CONFIG.DUMBBELL_MENU_TIMEOUT)
+            if opened then return true, state, "picker aberto pela tecla 6" end
+        else
+            reason = keyReason or reason
+        end
+
+        return false, nil, reason or "nao foi possivel abrir o menu de Dumbbells"
+    end
+
+    local function verifyDumbbellSelection(character, target)
+        local deadline = os.clock() + 1.4
+        local closedSamples = 0
+        while not RYU_STATE.cleaned and RYU_STATE.autoDumbbellEnabled
+            and RYU_STATE.player.Character == character and os.clock() < deadline do
+            if target and target.Parent and hasChainSelectedMarker(target) then
+                return true, "marcador de selecao detectado"
+            end
+            local state = scanDumbbellMenuState()
+            if not state.IsOpen then
+                closedSamples += 1
+                if closedSamples >= 2 then
+                    return true, "menu fechou apos selecionar"
+                end
+            else
+                closedSamples = 0
+                local matching = state.Targets and target
+                    and state.Targets[getDumbbellRankFromText(collectGuiText(target))]
+                if matching and hasChainSelectedMarker(matching) then
+                    return true, "peso marcado como selecionado"
+                end
+            end
+            task.wait(0.12)
+        end
+        return false, "o jogo nao confirmou a selecao do peso"
+    end
+
+    local function selectDumbbellRank(character, humanoid, rank)
+        if menuBusy then return false, "menu de Dumbbells ocupado" end
+        menuBusy = true
+        local okRun, result, reason = pcall(function()
+            local opened, state, openReason = openDumbbellMenu(character, humanoid)
+            if not opened then return false, openReason end
+
+            local deadline = os.clock() + RYU_STATE.CONFIG.DUMBBELL_MENU_TIMEOUT
+            local target = nil
+            repeat
+                state = scanDumbbellMenuState()
+                target = state.Targets and state.Targets[rank]
+                if target then break end
+                task.wait(0.10)
+            until os.clock() >= deadline or RYU_STATE.cleaned or not RYU_STATE.autoDumbbellEnabled
+
+            if not target then
+                return false, "opcao Weight " .. romanRanks[rank] .. " nao encontrada no menu do slot 6"
+            end
+
+            if hasChainSelectedMarker(target) then
+                return true, "Weight " .. romanRanks[rank] .. " ja estava selecionado"
+            end
+
+            local clicked, clickError = clickChainMenuTarget(target)
+            if not clicked then
+                return false, clickError or "nao foi possivel clicar no peso"
+            end
+
+            local verified, verifyReason = verifyDumbbellSelection(character, target)
+            if not verified then return false, verifyReason end
+            return true, "Weight " .. romanRanks[rank] .. " confirmado"
+        end)
+        menuBusy = false
+        if not okRun then
+            return false, tostring(result)
+        end
+        return result == true, reason
+    end
+
+    local function buildDumbbellStatus(currentFS, rank)
+        if not rank then
+            return "FS " .. formatStatNumber(currentFS) .. " / 250T • AGUARDANDO WEIGHT I"
+        end
+        local text = "WEIGHT " .. romanRanks[rank] .. " • FS " .. formatStatNumber(currentFS)
+        if rank < 7 then
+            text = text .. " • PROXIMO " .. romanRanks[rank + 1]
+                .. ": " .. formatStatNumber(dumbbellRequirements[rank + 1])
+        else
+            text = text .. " • ULTIMO PESO"
+        end
+        return text
+    end
+
+    local function setDumbbellStatus(message, success)
+        RYU_STATE.dumbbellStatusText = message
+        local label = RYU_STATE.dumbbellStatusLabel
+        if label and label.Parent then
+            label.Text = "DUMBBELL: " .. tostring(message)
+            label.TextColor3 = success and RYU_STATE.COLORS.Green or RYU_STATE.COLORS.Sub
+        end
+    end
+
+    local function runAutoDumbbellCycle()
+        if not RYU_STATE.autoDumbbellEnabled or RYU_STATE.cleaned then return end
+        if RYU_STATE.pendingReturn or RYU_STATE.chainEquipBusy or RYU_STATE.AUTOMATION_MANAGER.ChainEquipScheduled
+            or RYU_STATE.questInteractionBusy or RYU_STATE.autoClaimBusy or RYU_STATE.questActionBusy then
+            setDumbbellStatus("PAUSADO • OUTRA AUTOMACAO ESTA USANDO O PERSONAGEM", false)
+            return
+        end
+
+        local character = RYU_STATE.player.Character
+        if character ~= lastCharacter then
+            lastCharacter = character
+            selectedRank = nil
+            cachedActivationTool = nil
+            pendingFsCheck = nil
+            nextMenuRetryAt = 0
+        end
+        local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+        if not character or not humanoid or humanoid.Health <= 0 then
+            setDumbbellStatus("AGUARDANDO PERSONAGEM", false)
+            return
+        end
+
+        local currentFS = readPlayerStatValue("FS") or 0
+        if pendingFsCheck and os.clock() >= pendingFsCheck.CheckAt then
+            if currentFS > pendingFsCheck.BeforeFS then
+                pendingFsCheck.Gained = true
+            else
+                pendingFsCheck.Gained = false
+                warn("[RYU DUMBBELL] Punching foi ativado, mas nenhum ganho de FS foi detectado neste ciclo.")
+            end
+            pendingFsCheck = nil
+        end
+
+        local desiredRank = getBestEligibleRank(currentFS)
+        if not desiredRank then
+            selectedRank = nil
+            setDumbbellStatus(buildDumbbellStatus(currentFS, nil), false)
+            return
+        end
+
+        if selectedRank ~= desiredRank then
+            if os.clock() < nextMenuRetryAt then return end
+            setDumbbellStatus("SELECIONANDO WEIGHT " .. romanRanks[desiredRank]
+                .. " • FS " .. formatStatNumber(currentFS), false)
+            local selected, reason = selectDumbbellRank(character, humanoid, desiredRank)
+            if selected then
+                selectedRank = desiredRank
+                nextTrainAt = 0
+                pendingFsCheck = nil
+                setDumbbellStatus(buildDumbbellStatus(currentFS, selectedRank), true)
+                print("[RYU DUMBBELL] Selecao confirmada: Weight " .. romanRanks[selectedRank]
+                    .. " | FS=" .. formatStatNumber(currentFS))
+            else
+                nextMenuRetryAt = os.clock() + 3.0
+                setDumbbellStatus("ERRO AO SELECIONAR WEIGHT " .. romanRanks[desiredRank]
+                    .. " • " .. tostring(reason), false)
+                warn("[RYU DUMBBELL] Selection failed:", reason)
+            end
+            return
+        end
+
+        if os.clock() < nextTrainAt then return end
+
+        -- This is the actual FS training action; slot 6 only chooses the multiplier.
+        local fsBeforeActivation = currentFS
+        local activated, activationReason = activateQuestTrainingTool("FS")
+        if not activated then
+            setDumbbellStatus("WEIGHT " .. romanRanks[selectedRank]
+                .. " SELECIONADO • PUNCHING NAO ENCONTRADO", false)
+            warn("[RYU DUMBBELL] FS training Tool activation failed:", activationReason or "Punching Tool not found")
+            nextTrainAt = os.clock() + 2.0
+            return
+        end
+
+        nextTrainAt = os.clock() + math.clamp(
+            tonumber(RYU_STATE.CONFIG.DUMBBELL_TRAIN_INTERVAL) or 1.05,
+            1.0,
+            1.5
+        )
+        pendingFsCheck = {BeforeFS = fsBeforeActivation, CheckAt = os.clock() + 1.5}
+        setDumbbellStatus(buildDumbbellStatus(currentFS, selectedRank), true)
+    end
+
+    task.spawn(function()
+        while not RYU_STATE.cleaned do
+            if RYU_STATE.autoDumbbellEnabled then
+                local ok, err = pcall(runAutoDumbbellCycle)
+                if not ok then
+                    setDumbbellStatus("ERRO • VER CONSOLE", false)
+                    warn("[RYU DUMBBELL] Cycle error:", err)
+                end
+                task.wait(0.12)
+            else
+                selectedRank = nil
+                lastCharacter = nil
+                cachedActivationTool = nil
+                pendingFsCheck = nil
+                nextMenuRetryAt = 0
+                task.wait(0.65)
+            end
+        end
+    end)
+end
+
+local function performQuestTrainingStep(objective)
+    if RYU_STATE.questActionBusy or os.clock() - RYU_STATE.lastQuestActionAt < RYU_STATE.CONFIG.QUEST_TRAIN_ACTION_INTERVAL then
+        return
+    end
+
+    local character = RYU_STATE.player.Character
+    local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+    local root = character and character:FindFirstChild("HumanoidRootPart")
+    if not character or not humanoid or not root or humanoid.Health <= 0 then return end
+
+    RYU_STATE.questActionBusy = true
+    RYU_STATE.AUTOMATION_MANAGER.QuestActionAllowsArea = objective.Stat == "BT" or objective.Stat == "FS" or objective.Stat == "PSY"
+    RYU_STATE.lastQuestActionAt = os.clock()
+
+    local statKey = objective.Stat
+    local actionOk = false
+
+    local runOk, runError = pcall(function()
+    if statKey == "BT" then
+        RYU_STATE.autoAreaBTEnabled = true
+        RYU_STATE.autoAreaFSEnabled = false
+        RYU_STATE.autoAreaPsyEnabled = false
+        if RYU_STATE.autoEquipChainEnabled and not RYU_STATE.chainSelectionReady then
+            questSetStatus("WAITING FOR CHAIN " .. (RYU_STATE.CHAIN_ROMANS[RYU_STATE.selectedChainLevel] or "?"), RYU_STATE.COLORS.Amber)
+        else
+            local toolActivated = activateQuestTrainingTool("BT")
+            actionOk = RYU_STATE.autoAreaBTEnabled and (not RYU_STATE.autoEquipChainEnabled or RYU_STATE.chainSelectionReady)
+            questSetStatus(
+                actionOk and (toolActivated and "BODY TOUGHNESS TOOL ACTIVE" or "AUTO AREA BT ACTIVE")
+                    or "WAITING FOR CHAIN / BT AREA",
+                actionOk and RYU_STATE.COLORS.Green or RYU_STATE.COLORS.Amber
+            )
+        end
+
+    elseif statKey == "PSY" then
+        RYU_STATE.autoAreaBTEnabled = false
+        RYU_STATE.autoAreaFSEnabled = false
+        RYU_STATE.autoAreaPsyEnabled = true
+        local toolActivated = activateQuestTrainingTool("PSY")
+        actionOk = RYU_STATE.autoAreaPsyEnabled
+        questSetStatus(
+            actionOk and (toolActivated and "PSYCHIC TOOL ACTIVE" or "AUTO AREA PSY ACTIVE")
+                or "PSYCHIC AREA NOT ACTIVE",
+            actionOk and RYU_STATE.COLORS.Green or RYU_STATE.COLORS.Amber
+        )
+
+    elseif statKey == "FS" then
+        RYU_STATE.autoAreaBTEnabled = false
+        RYU_STATE.autoAreaFSEnabled = true
+        RYU_STATE.autoAreaPsyEnabled = false
+        local fsValue = readPlayerStatValue("FS") or 0
+        evaluateAutoAreaFS(fsValue)
+        actionOk = activateQuestTrainingTool("FS")
+        local bestFSIndex = RYU_STATE.SMART_TRAINING.GetBestFSAreaIndex(fsValue)
+        local areaName = bestFSIndex > 0 and RYU_STATE.FS_AREAS[bestFSIndex].Name or "AGUARDANDO ROCK / TIER 3"
+        questSetStatus(
+            actionOk and ("FIST STRENGTH • " .. areaName .. " • " .. formatStatNumber(fsValue) .. "/" .. formatStatNumber(objective.Goal))
+                or ("FERRAMENTA PUNCHING NAO DETECTADA • " .. areaName),
+            actionOk and RYU_STATE.COLORS.Green or RYU_STATE.COLORS.Amber
+        )
+
+    elseif statKey == "MS" then
+        RYU_STATE.autoAreaBTEnabled = false
+        RYU_STATE.autoAreaFSEnabled = false
+        RYU_STATE.autoAreaPsyEnabled = false
+        local foundTreadmill = teleportQuestAnchor(character, RYU_STATE.QUEST_TRAINING_ANCHORS.MS_TREADMILL)
+        local weightOk, weightName = RYU_STATE.QUEST_WEIGHT.equipBest()
+        if weightOk then
+            actionOk = RYU_STATE.QUEST_WEIGHT.holdMotion(0x57)
+        end
+        local locationLabel = foundTreadmill and "TREADMILL" or "CURRENT AREA"
+        questSetStatus(
+            actionOk and ("RUNNING " .. locationLabel .. " WITH " .. tostring(weightName))
+                or ("MS INPUT / WEIGHT NOT READY: " .. tostring(weightName)),
+            actionOk and RYU_STATE.COLORS.Green or RYU_STATE.COLORS.Amber
+        )
+
+    elseif statKey == "JF" then
+        RYU_STATE.autoAreaBTEnabled = false
+        RYU_STATE.autoAreaFSEnabled = false
+        RYU_STATE.autoAreaPsyEnabled = false
+        local foundTrampoline = teleportQuestAnchor(character, RYU_STATE.QUEST_TRAINING_ANCHORS.JF_TRAMPOLINE)
+        local weightOk, weightName = RYU_STATE.QUEST_WEIGHT.equipBest()
+        if weightOk then
+            actionOk = RYU_STATE.QUEST_WEIGHT.jumpBurst()
+        end
+        local locationLabel = foundTrampoline and "TRAMPOLINE" or "CURRENT AREA"
+        questSetStatus(
+            actionOk and ("JUMPING " .. locationLabel .. " WITH " .. tostring(weightName))
+                or ("JF INPUT / WEIGHT NOT READY: " .. tostring(weightName)),
+            actionOk and RYU_STATE.COLORS.Green or RYU_STATE.COLORS.Amber
+        )
+    end
+    end)
+
+    RYU_STATE.questActionBusy = false
+    RYU_STATE.AUTOMATION_MANAGER.QuestActionAllowsArea = false
+    if not runOk then
+        warn("[RYU] Quest training action failed:", runError)
+        questSetStatus("TRAINING ACTION ERROR", RYU_STATE.COLORS.Accent)
+    end
+
+    updateAllToggles()
+end
+
+RYU_STATE.QUEST_WEIGHT.performCombinedBTPSYStep = function(btObjective, psyObjective)
+    if not RYU_STATE.SMART_TRAINING.QuestCombineBtPsyEnabled or RYU_STATE.questActionBusy
+        or os.clock() - RYU_STATE.lastQuestActionAt < RYU_STATE.CONFIG.QUEST_TRAIN_ACTION_INTERVAL then
+        return false
+    end
+
+    local character = RYU_STATE.player.Character
+    local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+    local root = character and character:FindFirstChild("HumanoidRootPart")
+    if not character or not humanoid or not root or humanoid.Health <= 0 then
+        return false
+    end
+
+    RYU_STATE.questActionBusy = true
+    RYU_STATE.AUTOMATION_MANAGER.QuestActionAllowsArea = true
+    RYU_STATE.lastQuestActionAt = os.clock()
+
+    RYU_STATE.autoAreaBTEnabled = true
+    RYU_STATE.autoAreaFSEnabled = false
+    RYU_STATE.autoAreaPsyEnabled = false
+
+    local chainReady = not RYU_STATE.autoEquipChainEnabled or RYU_STATE.chainSelectionReady
+    local meditateReady = false
+    local actionOk, actionError = pcall(function()
+        if chainReady then
+            -- BT stays in the selected BT area while Meditate advances PSY.
+            meditateReady = activateQuestTrainingTool("PSY")
+        end
+    end)
+
+    RYU_STATE.questActionBusy = false
+    RYU_STATE.AUTOMATION_MANAGER.QuestActionAllowsArea = false
+
+    if not actionOk then
+        warn("[RYU] Combined BT/PSY step failed:", actionError)
+        questSetStatus("BT + PSY ACTION ERROR", RYU_STATE.COLORS.Accent)
+        updateAllToggles()
+        return false
+    end
+
+    if not chainReady then
+        questSetStatus("BT + PSY: AGUARDANDO CHAIN " .. (RYU_STATE.CHAIN_ROMANS[RYU_STATE.selectedChainLevel] or "?"), RYU_STATE.COLORS.Amber)
+    elseif meditateReady then
+        questSetStatus(
+            "BT + PSY SIMULTANEOS • BT " .. formatStatNumber(readPlayerStatValue("BT") or 0)
+                .. " / PSY " .. formatStatNumber(readPlayerStatValue("PSY") or 0),
+            RYU_STATE.COLORS.Green
+        )
+    else
+        questSetStatus("BT AREA ATIVA • FERRAMENTA MEDITATE NAO DETECTADA", RYU_STATE.COLORS.Amber)
+    end
+
+    updateAllToggles()
+    return chainReady and meditateReady
+end
+--// =====================================================================
+--// NPC HUNT - STRONGEST TARGET + DAMAGE TEST + NPC CACHE
+--// Inspired by public Aki Test15 cache/SpherePunch patterns and the user's
+--// supplied Strongest/Damage Test changelog. No repeated Workspace scans.
+--// =====================================================================
+do
+    local huntTiers = {
+        {Name = "Bully", Aliases = {"bully"}},
+        {Name = "Gangster", Aliases = {"gangster"}},
+        {Name = "Crusher", Aliases = {"crusher"}},
+        {Name = "Scarface", Aliases = {"scarface"}},
+        {Name = "The Bolt", Aliases = {"thebolt", "bolt"}},
+        {Name = "Primal", Aliases = {"primal"}},
+        {Name = "Rogue", Aliases = {"rogue"}},
+        {Name = "Slayer", Aliases = {"slayer"}},
+        {Name = "Rogue + Slayer", Aliases = {"rogue", "slayer"}},
+        {Name = "Champion", Aliases = {"champion"}},
+        {Name = "Overlord", Aliases = {"overlord"}},
+    }
+
+    local function compactName(value)
+        return tostring(value or ""):lower():gsub("[^%w]", "")
+    end
+
+    local function getTierForModelName(name)
+        local compact = compactName(name)
+        -- Model identity is always a single gang. The combined "Rogue + Slayer"
+        -- tier is a hunt grouping, never the identity of either individual NPC.
+        for index, tier in ipairs(huntTiers) do
+            if index ~= 9 then
+                for _, alias in ipairs(tier.Aliases) do
+                    if compact == alias then
+                        return index
+                    end
+                end
+            end
+        end
+        local bestTier, bestAliasLength = nil, 0
+        for index, tier in ipairs(huntTiers) do
+            if index ~= 9 then
+                for _, alias in ipairs(tier.Aliases) do
+                    if #alias > bestAliasLength and compact:find(alias, 1, true) then
+                        bestTier = index
+                        bestAliasLength = #alias
+                    end
+                end
+            end
+        end
+        return bestTier
+    end
+
+    local function getNpcRoot(model)
+        return model and (model:FindFirstChild("HumanoidRootPart")
+            or model:FindFirstChild("Torso")
+            or model:FindFirstChild("UpperTorso")
+            or model.PrimaryPart
+            or model:FindFirstChildWhichIsA("BasePart", true))
+    end
+
+    local function getNpcAimPart(model, root)
+        if not model then return root end
+        for _, partName in ipairs({"Head", "UpperTorso", "Torso", "HumanoidRootPart"}) do
+            local part = model:FindFirstChild(partName, true)
+            if part and part:IsA("BasePart") then
+                return part
+            end
+        end
+        return root
+    end
+
+    local function addNpcModel(model)
+        if not model or not model:IsA("Model") or model == RYU_STATE.player.Character then return end
+        if RYU_STATE.Players:GetPlayerFromCharacter(model) then return end
+        local humanoid = model:FindFirstChildOfClass("Humanoid")
+        if not humanoid then return end
+        local function tierFromIdentity(value)
+            if type(value) == "number" then
+                local numericTier = math.floor(value)
+                if numericTier >= 1 and numericTier <= 10 then
+                    return numericTier >= 9 and (numericTier + 1) or numericTier
+                end
+                return nil
+            end
+            local textValue = tostring(value or "")
+            local numericText = textValue:lower():match("tier%s*(%d+)")
+                or textValue:lower():match("gang%s*(%d+)")
+            local numericTier = tonumber(numericText)
+            if numericTier and numericTier >= 1 and numericTier <= 10 then
+                numericTier = math.floor(numericTier)
+                return numericTier >= 9 and (numericTier + 1) or numericTier
+            end
+            return getTierForModelName(textValue)
+        end
+
+        local tier = tierFromIdentity(model.Name) or tierFromIdentity(humanoid.DisplayName)
+
+        -- NPCs can be generic Models nested under a gang-named folder/model.
+        if not tier then
+            local ancestor = model.Parent
+            local depth = 0
+            while ancestor and ancestor ~= workspace and depth < 6 do
+                tier = tierFromIdentity(ancestor.Name)
+                if tier then break end
+                ancestor = ancestor.Parent
+                depth += 1
+            end
+        end
+
+        if not tier then
+            for _, attributeName in ipairs({"Tier", "GangTier", "NpcTier", "Gang", "GangName", "NpcName", "NPCName"}) do
+                local attributeValue = model:GetAttribute(attributeName)
+                tier = tierFromIdentity(attributeValue)
+                if tier then break end
+            end
+        end
+
+        if not tier then
+            -- Some releases expose the gang identity as a sign, StringValue,
+            -- IntValue or NumberValue below the generic NPC model.
+            local okDescendants, descendants = pcall(function() return model:GetDescendants() end)
+            if okDescendants then
+                for _, child in ipairs(descendants) do
+                    if child:IsA("TextLabel") or child:IsA("TextButton") then
+                        tier = tierFromIdentity(child.Text)
+                    elseif child:IsA("StringValue") then
+                        tier = tierFromIdentity(child.Value) or tierFromIdentity(child.Name)
+                    elseif child:IsA("IntValue") or child:IsA("NumberValue") then
+                        if child.Name == "Tier" or child.Name == "GangTier" or child.Name == "NpcTier" then
+                            tier = tierFromIdentity(child.Value)
+                        end
+                    end
+                    if tier then break end
+                end
+            end
+        end
+        if not tier then return end
+
+        local root = getNpcRoot(model)
+        if not root then return end
+
+        local function bindHealthCounter(entry, targetHumanoid)
+            if entry.HealthConnection then
+                pcall(function() entry.HealthConnection:Disconnect() end)
+                entry.HealthConnection = nil
+            end
+            entry.Humanoid = targetHumanoid
+            entry.AutoHuntHitCount = 0
+            entry.AutoHuntLastHealth = targetHumanoid.Health
+            entry.AutoHuntTracking = false
+            entry.HealthConnection = targetHumanoid.HealthChanged:Connect(function(newHealth)
+                local previousHealth = tonumber(entry.AutoHuntLastHealth) or newHealth
+                if entry.AutoHuntTracking and newHealth < previousHealth - 0.01 then
+                    entry.AutoHuntHitCount = math.min(2, (tonumber(entry.AutoHuntHitCount) or 0) + 1)
+                    entry.AutoHuntLastHitAt = os.clock()
+                    print(string.format(
+                        "[RYU HUNT] ENERGY SPHERE R HIT %d/2 | %s | HP %.1f",
+                        entry.AutoHuntHitCount,
+                        tostring(entry.Model and entry.Model.Name or "NPC"),
+                        tonumber(newHealth) or 0
+                    ))
+                end
+                entry.AutoHuntLastHealth = newHealth
+            end)
+        end
+
+        local existing = RYU_STATE.HUNT.CacheSet[model]
+        if existing then
+            if existing.Humanoid ~= humanoid then
+                bindHealthCounter(existing, humanoid)
+            end
+            existing.Root = root
+            existing.AimPart = getNpcAimPart(model, root)
+            existing.Tier = tier
+            existing.NameKey = compactName(model.Name)
+            return
+        end
+
+        local entry = {
+            Model = model,
+            Humanoid = humanoid,
+            Root = root,
+            AimPart = getNpcAimPart(model, root),
+            Tier = tier,
+            NameKey = compactName(model.Name),
+            AutoHuntHitCount = 0,
+            AutoHuntLastHealth = humanoid.Health,
+            AutoHuntTracking = false,
+            AutoHuntSkippedAt = nil,
+        }
+        bindHealthCounter(entry, humanoid)
+        RYU_STATE.HUNT.CacheSet[model] = entry
+        table.insert(RYU_STATE.HUNT.Cache, entry)
+    end
+
+    local function removeNpcModel(model)
+        if not model then return end
+        local entry = RYU_STATE.HUNT.CacheSet[model]
+        if not entry then return end
+        RYU_STATE.HUNT.CacheSet[model] = nil
+        entry.AutoHuntTracking = false
+        if entry.HealthConnection then
+            pcall(function() entry.HealthConnection:Disconnect() end)
+            entry.HealthConnection = nil
+        end
+        for index = #RYU_STATE.HUNT.Cache, 1, -1 do
+            if RYU_STATE.HUNT.Cache[index] == entry then
+                table.remove(RYU_STATE.HUNT.Cache, index)
+                break
+            end
+        end
+        if RYU_STATE.HUNT.Target == entry then
+            entry.RemovedAt = os.clock()
+        end
+    end
+
+    local function rebuildNpcCacheOnce()
+        if RYU_STATE.HUNT.CacheBuilt or RYU_STATE.HUNT.CacheBuilding or RYU_STATE.cleaned then
+            return
+        end
+        RYU_STATE.HUNT.CacheBuilding = true
+        local ok, descendants = pcall(function() return workspace:GetDescendants() end)
+        if not ok then
+            RYU_STATE.HUNT.CacheBuilding = false
+            warn("[RYU HUNT] Nao foi possivel fazer a leitura inicial dos NPCs.")
+            return
+        end
+        local processed = 0
+        for _, object in ipairs(descendants) do
+            if RYU_STATE.cleaned then
+                RYU_STATE.HUNT.CacheBuilding = false
+                return
+            end
+            if object:IsA("Model") then
+                addNpcModel(object)
+            end
+            processed += 1
+            if processed % RYU_STATE.CONFIG.DEBLOAT_BATCH_SIZE == 0 then
+                task.wait(RYU_STATE.CONFIG.DEBLOAT_BATCH_PAUSE)
+            end
+        end
+        RYU_STATE.HUNT.CacheBuilding = false
+        RYU_STATE.HUNT.CacheBuilt = true
+        print("[RYU HUNT] Cache inicial de NPCs:", #RYU_STATE.HUNT.Cache)
+    end
+
+    RYU_STATE.HUNT.StartCache = rebuildNpcCacheOnce
+
+    keepConnection(workspace.DescendantAdded:Connect(function(object)
+        if object:IsA("Humanoid") and object.Parent and object.Parent:IsA("Model") then
+            task.defer(addNpcModel, object.Parent)
+        elseif object:IsA("Model") then
+            task.defer(addNpcModel, object)
+        end
+    end))
+    keepConnection(workspace.DescendantRemoving:Connect(function(object)
+        if object:IsA("Model") then
+            removeNpcModel(object)
+        elseif object:IsA("Humanoid") and object.Parent and object.Parent:IsA("Model") then
+            task.defer(function()
+                local model = object.Parent
+                if model and not model:FindFirstChildOfClass("Humanoid") then
+                    removeNpcModel(model)
+                end
+            end)
+        end
+    end))
+
+    -- The first full Workspace pass is lazy: it begins only when Auto Hunt or
+    -- a Main Quest combat objective actually needs NPCs. DescendantAdded keeps
+    -- the cache current after that initial pass.
+
+    -- Auto Hunt no longer locks the camera or moves the visible cursor.
+    -- Keep this compatibility shim so cleanup can restore a lock left by an older run.
+    local huntMouseLockBindingName = "RYU_HuntAimMouseLock_" .. tostring(RYU_STATE.player.UserId)
+    local function setHuntMouseLock(enabled)
+        if RYU_STATE.HUNT.MouseLockApplied then
+            pcall(function() RYU_STATE.RunService:UnbindFromRenderStep(huntMouseLockBindingName) end)
+            local restoreBehavior = RYU_STATE.HUNT.OriginalMouseBehavior or Enum.MouseBehavior.Default
+            pcall(function() RYU_STATE.UserInputService.MouseBehavior = restoreBehavior end)
+        end
+        RYU_STATE.HUNT.OriginalMouseBehavior = nil
+        RYU_STATE.HUNT.MouseLockApplied = false
+        RYU_STATE.HUNT.WindowActive = true
+        if not enabled then
+            RYU_STATE.HUNT.SilentAimTarget = nil
+            RYU_STATE.HUNT.SilentAimInputWindowUntil = 0
+        end
+        return true
+    end
+    RYU_STATE.HUNT.SetMouseLock = setHuntMouseLock
+    RYU_STATE.HUNT.RestoreMouseBehavior = function()
+        return setHuntMouseLock(false)
+    end
+
+    local function updateHuntStatus(status, targetName)
+        status = tostring(status or "IDLE")
+        if targetName then RYU_STATE.HUNT.CurrentTargetLabel = targetName end
+        local currentTarget = tostring(RYU_STATE.HUNT.CurrentTargetLabel or "NENHUM")
+        if RYU_STATE.HUNT.LastRenderedStatus == status and RYU_STATE.HUNT.LastRenderedTarget == currentTarget then
+            RYU_STATE.HUNT.Status = status
+            return
+        end
+        RYU_STATE.HUNT.Status = status
+        RYU_STATE.HUNT.LastRenderedStatus = status
+        RYU_STATE.HUNT.LastRenderedTarget = currentTarget
+        if RYU_STATE.huntTargetLabel and RYU_STATE.huntTargetLabel.Parent then
+            RYU_STATE.huntTargetLabel.Text = "ALVO: " .. currentTarget
+        end
+        if RYU_STATE.huntDetailLabel and RYU_STATE.huntDetailLabel.Parent then
+            RYU_STATE.huntDetailLabel.Text = "STATUS: " .. status
+        end
+    end
+    RYU_STATE.HUNT.UpdateStatus = updateHuntStatus
+
+    local function getAliveEntriesForTier(tierIndex)
+        local tier = huntTiers[tierIndex]
+        if not tier then return {} end
+        local matches = {}
+        local writeIndex = 1
+        for index = 1, #RYU_STATE.HUNT.Cache do
+            local entry = RYU_STATE.HUNT.Cache[index]
+            local model = entry.Model
+            local humanoid = entry.Humanoid
+            local root = entry.Root
+            if model and model.Parent and humanoid and humanoid.Parent and humanoid.Health > 0 and root and root.Parent then
+                RYU_STATE.HUNT.Cache[writeIndex] = entry
+                writeIndex += 1
+                local matched
+                if tierIndex == 9 then
+                    matched = entry.Tier == 7 or entry.Tier == 8
+                else
+                    matched = entry.Tier == tierIndex
+                end
+                if matched then table.insert(matches, entry) end
+            else
+                RYU_STATE.HUNT.CacheSet[model] = nil
+                entry.AutoHuntTracking = false
+                if entry.HealthConnection then
+                    pcall(function() entry.HealthConnection:Disconnect() end)
+                    entry.HealthConnection = nil
+                end
+            end
+        end
+        for index = writeIndex, #RYU_STATE.HUNT.Cache do
+            RYU_STATE.HUNT.Cache[index] = nil
+        end
+        local playerCharacter = RYU_STATE.player.Character
+        local playerRoot = playerCharacter and playerCharacter:FindFirstChild("HumanoidRootPart")
+        table.sort(matches, function(a, b)
+            if playerRoot and playerRoot.Parent then
+                local distanceA = (a.Root.Position - playerRoot.Position).Magnitude
+                local distanceB = (b.Root.Position - playerRoot.Position).Magnitude
+                if math.abs(distanceA - distanceB) > 0.01 then
+                    return distanceA < distanceB
+                end
+            end
+            return a.Humanoid.Health < b.Humanoid.Health
+        end)
+        return matches
+    end
+
+    local function getSelectedHuntProfile()
+        local selectedTier = math.clamp(math.floor(tonumber(RYU_STATE.HUNT.SelectedTier) or 5), 4, 10)
+        return selectedTier, RYU_STATE.HUNT_TIER_OPTIONS[selectedTier]
+    end
+
+    local scheduleNpcCacheRescan
+
+
+    scheduleNpcCacheRescan = function()
+        if RYU_STATE.HUNT.CacheRescanBusy or RYU_STATE.cleaned then return end
+        RYU_STATE.HUNT.CacheRescanBusy = true
+        task.spawn(function()
+            local ok, descendants = pcall(function() return workspace:GetDescendants() end)
+            if ok then
+                for index, object in ipairs(descendants) do
+                    if RYU_STATE.cleaned then break end
+                    if object:IsA("Model") then
+                        addNpcModel(object)
+                    end
+                    if index % 400 == 0 then task.wait() end
+                end
+            end
+            RYU_STATE.HUNT.CacheRescanBusy = false
+        end)
+    end
+
+    local huntRayParams = RaycastParams.new()
+    huntRayParams.FilterType = Enum.RaycastFilterType.Exclude
+    huntRayParams.IgnoreWater = true
+    local huntRayCharacter = nil
+
+    local function getNpcAimPosition(entry)
+        local model = entry and entry.Model
+        if not model or not model.Parent then return nil end
+
+        -- Aim at the center of the head/helmet. Do not add an upward offset:
+        -- the 1.19 Soul Attack hitbox accepts armor, helmets and hair directly.
+        local part = entry.AimPart
+        if not part or not part.Parent or not part:IsDescendantOf(model) then
+            part = getNpcAimPart(model, entry.Root)
+            entry.AimPart = part
+        end
+        if part and part.Parent then return part.Position end
+        local root = entry.Root
+        return root and root.Parent and root.Position or nil
+    end
+
+    -- Install a shared, one-time silent-aim adapter. It only redirects the local
+    -- Mouse/MouseLocation reads for a short window around R keypresses. It never
+    -- moves the operating-system cursor or changes Camera.CFrame.
+    local silentContextKey = "RYU_SilentAim_Context_v3"
+    local silentIndexHookKey = "RYU_SilentAim_IndexHook_v3"
+    local silentIndexOriginalKey = "RYU_SilentAim_IndexOriginal_v3"
+    local silentNamecallHookKey = "RYU_SilentAim_NamecallHook_v2"
+    local silentNamecallOriginalKey = "RYU_SilentAim_NamecallOriginal_v2"
+
+    local mouseOk, mouseObject = pcall(function()
+        return RYU_STATE.player:GetMouse()
+    end)
+    if mouseOk then
+        RYU_STATE.HUNT.MouseObject = mouseObject
+    end
+
+    local function getSilentAimSnapshot()
+        local context = RYU_STATE.environment[silentContextKey]
+        if type(context) ~= "table" then return nil end
+        local hunt = context.Hunt
+        if type(hunt) ~= "table" or (not hunt.Enabled and not hunt.QuestOwned) or not hunt.SilentAimEnabled then return nil end
+        if os.clock() > (hunt.SilentAimInputWindowUntil or 0) then return nil end
+        local entry = hunt.SilentAimTarget
+        if not entry or not entry.Model or not entry.Model.Parent
+            or not entry.Humanoid or not entry.Humanoid.Parent or entry.Humanoid.Health <= 0 then
+            return nil
+        end
+        local part = entry.AimPart
+        if not part or not part.Parent or not part:IsDescendantOf(entry.Model) then
+            part = getNpcAimPart(entry.Model, entry.Root)
+            entry.AimPart = part
+        end
+        if not part or not part.Parent then return nil end
+        return context, entry, part
+    end
+
+    local function getSilentAimScreenPoint(part)
+        local camera = workspace.CurrentCamera
+        if not camera or not part or not part.Parent then return nil end
+        local ok, screenPoint = pcall(function()
+            return camera:WorldToScreenPoint(part.Position)
+        end)
+        if not ok or not screenPoint then return nil end
+        return screenPoint
+    end
+
+    -- Reexecution updates the context table; the hook itself is installed once.
+    RYU_STATE.environment[silentContextKey] = {
+        Hunt = RYU_STATE.HUNT,
+        MouseObject = RYU_STATE.HUNT.MouseObject,
+        UserInputService = RYU_STATE.UserInputService,
+    }
+
+    if type(RYU_STATE.hookMetamethod) == "function" and mouseOk then
+        if not RYU_STATE.environment[silentIndexHookKey] then
+            local indexHook = function(self, key)
+                local context = RYU_STATE.environment[silentContextKey]
+                -- Equality is the only safe discriminator inside __index; reading
+                -- self.ClassName here would recursively invoke this same hook.
+                local isMouseObject = type(context) == "table" and self == context.MouseObject
+                if isMouseObject then
+                    local _, _, part = getSilentAimSnapshot()
+                    if part then
+                        if key == "Hit" then
+                            return part.CFrame
+                        elseif key == "Target" then
+                            return part
+                        elseif key == "UnitRay" then
+                            local camera = workspace.CurrentCamera
+                            local origin = camera and camera.CFrame.Position or part.Position
+                            local direction = part.Position - origin
+                            if direction.Magnitude < 0.001 then
+                                direction = camera and camera.CFrame.LookVector or Vector3.new(0, 0, -1)
+                            end
+                            return Ray.new(origin, direction.Unit)
+                        elseif key == "X" or key == "Y" then
+                            local screenPoint = getSilentAimScreenPoint(part)
+                            if screenPoint then
+                                return key == "X" and math.floor(screenPoint.X) or math.floor(screenPoint.Y)
+                            end
+                        end
+                    end
+                end
+                return RYU_STATE.environment[silentIndexOriginalKey](self, key)
+            end
+            local wrappedIndex = indexHook
+            if type(RYU_STATE.newCClosure) == "function" then
+                local wrapOk, wrapped = pcall(RYU_STATE.newCClosure, indexHook)
+                if wrapOk and type(wrapped) == "function" then wrappedIndex = wrapped end
+            end
+            local hookOk, original = pcall(RYU_STATE.hookMetamethod, game, "__index", wrappedIndex)
+            if hookOk and type(original) == "function" then
+                RYU_STATE.environment[silentIndexOriginalKey] = original
+                RYU_STATE.environment[silentIndexHookKey] = true
+            end
+        end
+        RYU_STATE.HUNT.SilentAimIndexHookReady = RYU_STATE.environment[silentIndexHookKey] == true
+    end
+
+    if type(RYU_STATE.hookMetamethod) == "function"
+        and type(RYU_STATE.getNamecallMethod) == "function" then
+        if not RYU_STATE.environment[silentNamecallHookKey] then
+            local namecallHook = function(self, ...)
+                local context = RYU_STATE.environment[silentContextKey]
+                if type(context) == "table" and self == context.UserInputService then
+                    local methodOk, method = pcall(RYU_STATE.getNamecallMethod)
+                    if methodOk and method == "GetMouseLocation" then
+                        local _, _, part = getSilentAimSnapshot()
+                        local screenPoint = part and getSilentAimScreenPoint(part) or nil
+                        if screenPoint then
+                            return Vector2.new(screenPoint.X, screenPoint.Y)
+                        end
+                    end
+                end
+                return RYU_STATE.environment[silentNamecallOriginalKey](self, ...)
+            end
+            local wrappedNamecall = namecallHook
+            if type(RYU_STATE.newCClosure) == "function" then
+                local wrapOk, wrapped = pcall(RYU_STATE.newCClosure, namecallHook)
+                if wrapOk and type(wrapped) == "function" then wrappedNamecall = wrapped end
+            end
+            local hookOk, original = pcall(RYU_STATE.hookMetamethod, game, "__namecall", wrappedNamecall)
+            if hookOk and type(original) == "function" then
+                RYU_STATE.environment[silentNamecallOriginalKey] = original
+                RYU_STATE.environment[silentNamecallHookKey] = true
+            end
+        end
+        RYU_STATE.HUNT.SilentAimNamecallHookReady = RYU_STATE.environment[silentNamecallHookKey] == true
+    end
+
+    -- Support both aim APIs used by Roblox clients: legacy Mouse properties and
+    -- UserInputService:GetMouseLocation. Either adapter can provide the redirect.
+    RYU_STATE.HUNT.SilentAimHookReady = RYU_STATE.HUNT.SilentAimIndexHookReady
+        or RYU_STATE.HUNT.SilentAimNamecallHookReady
+    RYU_STATE.HUNT.SilentAimHookMode = RYU_STATE.HUNT.SilentAimIndexHookReady
+        and (RYU_STATE.HUNT.SilentAimNamecallHookReady and "MOUSE + SCREEN" or "MOUSE PROPERTIES")
+        or (RYU_STATE.HUNT.SilentAimNamecallHookReady and "SCREEN LOCATION" or "UNAVAILABLE")
+    print("[RYU HUNT] Silent Aim adapter:", RYU_STATE.HUNT.SilentAimHookMode)
+
+    local function aimCursorAtNpc(entry)
+        if not entry or not entry.Model or not entry.Model.Parent or not entry.Humanoid
+            or entry.Humanoid.Health <= 0 then
+            return false, "ALVO NPC INVALIDO PARA SILENT AIM"
+        end
+        if not RYU_STATE.HUNT.SilentAimEnabled then
+            return false, "SILENT AIM R DESATIVADO"
+        end
+        if not RYU_STATE.HUNT.SilentAimHookReady then
+            return false, "EXECUTOR SEM HOOKMETAMETHOD / SILENT AIM INDISPONIVEL"
+        end
+        local aimPosition = getNpcAimPosition(entry)
+        if not aimPosition then
+            return false, "POSICAO DO NPC INDISPONIVEL"
+        end
+        RYU_STATE.HUNT.SilentAimTarget = entry
+        return true
+    end
+
+    local function pressHuntKey(keyCode, useSilentAim)
+        if not isRobloxWindowActive() then return false end
+
+        if keyCode == 0x52 and useSilentAim ~= false then
+            -- Legacy Main Quest path only. Stationary Auto Hunt passes false and
+            -- leaves the game's native cursor/camera aim completely untouched.
+            RYU_STATE.HUNT.SilentAimInputWindowUntil = os.clock() + 0.75
+        elseif keyCode == 0x52 then
+            RYU_STATE.HUNT.SilentAimInputWindowUntil = 0
+            RYU_STATE.HUNT.SilentAimTarget = nil
+        end
+
+        -- Prefer a complete key-down/key-up pair so held keys cannot stick.
+        if type(RYU_STATE.keyPress) == "function" and type(keyRelease) == "function" then
+            local downOk, downResult = pcall(RYU_STATE.keyPress, keyCode)
+            if downOk and downResult ~= false then
+                task.wait(0.045)
+                local upOk, upResult = pcall(keyRelease, keyCode)
+                if upOk and upResult ~= false then return true end
+                pcall(keyRelease, keyCode)
+                return false
+            end
+            pcall(keyRelease, keyCode)
+        end
+
+        if type(RYU_STATE.keyClick) == "function" then
+            local clickOk, clickResult = pcall(RYU_STATE.keyClick, keyCode)
+            return clickOk and clickResult ~= false
+        end
+        return false
+    end
+
+    local function attackTarget(entry)
+        if not entry or not entry.Model or not entry.Model.Parent or not entry.Humanoid
+            or entry.Humanoid.Health <= 0 then
+            return false, false, "ALVO INVALIDO"
+        end
+        local targetRoot = entry.Root
+        if not targetRoot or not targetRoot.Parent then
+            return false, false, "ROOT DO NPC INDISPONIVEL"
+        end
+
+        local now = os.clock()
+        if now < (RYU_STATE.HUNT.NextFSAttackAt or 0) then
+            return true, false, "AGUARDANDO COOLDOWN DE R"
+        end
+
+        local aimed, aimError = aimCursorAtNpc(entry)
+        if not aimed then
+            return false, false, aimError
+        end
+
+        local sent = pressHuntKey(0x52) == true -- R / Energy Sphere Punch only.
+        if sent then
+            local baseInterval = math.max(0.80, tonumber(RYU_STATE.CONFIG.HUNT_ATTACK_INTERVAL) or 0.80)
+            RYU_STATE.HUNT.NextFSAttackAt = now + math.max(1.35, baseInterval * 1.8)
+            return true, true, "ENERGY SPHERE (R)"
+        end
+
+        RYU_STATE.HUNT.NextFSAttackAt = now + 0.75
+        return true, false, "FALHA AO ENVIAR ENERGY SPHERE (R)"
+    end
+
+    local function moveNearTarget(entry)
+        local character = RYU_STATE.player.Character
+        local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+        local root = character and character:FindFirstChild("HumanoidRootPart")
+        local targetRoot = entry and entry.Root
+        if not character or not humanoid or not root or humanoid.Health <= 0 or not targetRoot or not targetRoot.Parent then
+            return false
+        end
+
+        local preferredDistance = math.clamp(
+            RYU_STATE.HUNT.SafeDistance or RYU_STATE.CONFIG.HUNT_APPROACH_DISTANCE,
+            RYU_STATE.CONFIG.HUNT_MIN_SAFE_DISTANCE,
+            RYU_STATE.CONFIG.HUNT_MAX_SAFE_DISTANCE
+        )
+        local distance = (root.Position - targetRoot.Position).Magnitude
+        local lowerBound = preferredDistance - 14
+        local upperBound = preferredDistance + 18
+
+        if distance >= lowerBound and distance <= upperBound then
+            -- Face the mob from the stand-off point so its head/armor remains
+            -- inside the camera frame for precise R cursor targeting.
+            if os.clock() >= RYU_STATE.HUNT.NextFaceAt then
+                RYU_STATE.HUNT.NextFaceAt = os.clock() + 0.8
+                local lookAt = Vector3.new(targetRoot.Position.X, root.Position.Y, targetRoot.Position.Z)
+                if (lookAt - root.Position).Magnitude > 0.5 then
+                    pcall(function()
+                        root.CFrame = CFrame.lookAt(root.Position, lookAt)
+                    end)
+                end
+            end
+            return true
+        end
+
+        if os.clock() >= RYU_STATE.HUNT.NextMoveAt then
+            RYU_STATE.HUNT.NextMoveAt = os.clock() + RYU_STATE.CONFIG.HUNT_APPROACH_INTERVAL
+            local awayVector = root.Position - targetRoot.Position
+            if awayVector.Magnitude < 0.1 then
+                awayVector = -targetRoot.CFrame.LookVector
+            end
+            local destination = targetRoot.Position + awayVector.Unit * preferredDistance
+            pcall(function()
+                humanoid:MoveTo(destination)
+            end)
+        end
+
+        return false
+    end
+
+    local function trySmartPull(entry)
+        -- Ranged hunting must never drag a hostile mob into melee distance.
+        if RYU_STATE.HUNT.Enabled or RYU_STATE.HUNT.QuestOwned then return end
+        if not RYU_STATE.huntSmartPullEnabled or os.clock() < RYU_STATE.HUNT.NextPullAt then return end
+        RYU_STATE.HUNT.NextPullAt = os.clock() + RYU_STATE.CONFIG.HUNT_PULL_INTERVAL
+        local character = RYU_STATE.player.Character
+        local root = character and character:FindFirstChild("HumanoidRootPart")
+        if not root or not entry or not entry.Model or not entry.Model.Parent then return end
+        if (entry.Root.Position - root.Position).Magnitude > 250 then return end
+        local forward = root.CFrame.LookVector
+        local destination = root.Position + forward * 10
+        local targetCFrame = CFrame.lookAt(destination, root.Position)
+        pcall(function()
+            entry.Model:PivotTo(targetCFrame)
+        end)
+    end
+
+    local function isNpcTooTough(entry, currentFS, currentPP)
+        local blockedAt = RYU_STATE.HUNT.TooTough[entry.NameKey]
+        if type(blockedAt) == "number" then
+            return currentFS < blockedAt * RYU_STATE.CONFIG.HUNT_RECOVERY_MULTIPLIER
+        end
+        if type(blockedAt) ~= "table" then return false end
+
+        local fsReady = not blockedAt.FS or currentFS >= blockedAt.FS * RYU_STATE.CONFIG.HUNT_RECOVERY_MULTIPLIER
+        local ppReady = not blockedAt.PP or currentPP >= blockedAt.PP * RYU_STATE.CONFIG.HUNT_RECOVERY_MULTIPLIER
+        -- Re-test as soon as either attack stat has grown by the recovery factor.
+        return not (fsReady or ppReady)
+    end
+
+    local function beginDamageTest(entry)
+        local character = RYU_STATE.player.Character
+        local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+        if not character or not humanoid or humanoid.Health <= 0 then return false end
+        if not moveNearTarget(entry) then
+            RYU_STATE.HUNT.Target = entry
+            RYU_STATE.HUNT.Test = nil
+            RYU_STATE.HUNT.TargetValidated = false
+            updateHuntStatus("APROXIMANDO-SE DO NPC • TESTE DE DANO AGUARDANDO", entry.Model.Name)
+            return false
+        end
+        RYU_STATE.HUNT.Target = entry
+        RYU_STATE.HUNT.TargetValidated = false
+        RYU_STATE.HUNT.Test = {
+            StartedAt = nil,
+            InitialHealth = entry.Humanoid.Health,
+            Stage = "AGUARDANDO PRIMEIRO ATAQUE",
+        }
+        updateHuntStatus("MIRA PRONTA • TESTE R AGUARDANDO ATAQUE", entry.Model.Name)
+        return true
+    end
+
+    local function chooseStrongestTarget(currentFS, currentPP)
+        currentFS = currentFS or readPlayerStatValue("FS") or 0
+        currentPP = currentPP or readPlayerStatValue("PSY") or 0
+        local fallback = RYU_STATE.HUNT.FallbackTier
+        local rechallengeTier = RYU_STATE.HUNT.RechallengeTier
+        local rechallengeFS = RYU_STATE.HUNT.RechallengeFS
+        local rechallengePP = RYU_STATE.HUNT.RechallengePP
+
+        -- Since B is the primary attack, either FS or PP growth can unlock a re-test.
+        if fallback and rechallengeTier and (rechallengeFS or rechallengePP) then
+            local readyToRechallenge = (rechallengeFS and currentFS >= rechallengeFS)
+                or (rechallengePP and currentPP >= rechallengePP)
+            if not readyToRechallenge then
+                local candidates = getAliveEntriesForTier(fallback)
+                for _, entry in ipairs(candidates) do
+                    if not isNpcTooTough(entry, currentFS, currentPP) then
+                        return entry, fallback
+                    end
+                end
+                return nil, fallback
+            end
+
+            -- Once +50% is reached, test only the tier that caused the death.
+            local candidates = getAliveEntriesForTier(rechallengeTier)
+            for _, entry in ipairs(candidates) do
+                if not isNpcTooTough(entry, currentFS, currentPP) then
+                    RYU_STATE.HUNT.FallbackTier = nil
+                    RYU_STATE.HUNT.RechallengeTier = nil
+                    RYU_STATE.HUNT.RechallengeFS = nil
+                    RYU_STATE.HUNT.RechallengePP = nil
+                    return entry, rechallengeTier
+                end
+            end
+
+            -- Keep the exact re-challenge pending until an NPC from that tier
+            -- is present; never jump to an unrelated higher tier.
+            return nil, rechallengeTier
+        end
+
+        local topTier = math.clamp(RYU_STATE.HUNT.MaxTestTier or 4, 1, #huntTiers)
+        for tierIndex = topTier, 1, -1 do
+            -- Index 9 is the combined Rogue + Slayer quest group, not a separate gang.
+            if tierIndex ~= 9 then
+                local candidates = getAliveEntriesForTier(tierIndex)
+                for _, entry in ipairs(candidates) do
+                    if not isNpcTooTough(entry, currentFS, currentPP) then
+                        return entry, tierIndex
+                    end
+                end
+            end
+        end
+        return nil, nil
+    end
+
+    RYU_STATE.HUNT.FindTierFromText = function(text)
+        local compact = compactName(text)
+        if compact:find("rogue", 1, true) and compact:find("slayer", 1, true) then
+            return 9 -- Only an objective naming both gangs is the combined tier.
+        end
+        local best, bestAliasLength = nil, 0
+        for index, tier in ipairs(huntTiers) do
+            if index ~= 9 then
+                for _, alias in ipairs(tier.Aliases) do
+                    if #alias > bestAliasLength and compact:find(alias, 1, true) then
+                        best = index
+                        bestAliasLength = #alias
+                    end
+                end
+            end
+        end
+        return best
+    end
+
+    RYU_STATE.HUNT.SetQuestTargetFromText = function(text)
+        local tier = RYU_STATE.HUNT.FindTierFromText(text)
+        if not tier then return false end
+        RYU_STATE.HUNT.QuestOwned = true
+        RYU_STATE.HUNT.QuestTier = tier
+        return true
+    end
+
+    RYU_STATE.HUNT.OnPlayerDeath = function()
+        local currentTier = RYU_STATE.HUNT.Tier
+        if RYU_STATE.HUNT.RStationaryTier5 then
+            RYU_STATE.HUNT.RFixedPosition = nil
+            RYU_STATE.HUNT.RFixedInitialized = false
+        end
+        if RYU_STATE.HUNT.Target then
+            RYU_STATE.HUNT.Target.AutoHuntTracking = false
+        end
+        RYU_STATE.HUNT.Target = nil
+        RYU_STATE.HUNT.Test = nil
+        RYU_STATE.HUNT.TargetValidated = false
+            RYU_STATE.HUNT.NextFSAttackAt = 0
+        RYU_STATE.HUNT.NextScanAt = os.clock() + 1.0
+
+        if RYU_STATE.HUNT.Enabled then
+            local selectedTier, profile = getSelectedHuntProfile()
+            updateHuntStatus("RESPAWN • VOLTE MANUALMENTE PARA A AREA", profile and profile.Name or "TIER " .. tostring(selectedTier))
+            return
+        end
+
+        if RYU_STATE.HUNT.QuestOwned then
+            -- A Main Quest kill objective must keep its exact requested NPC tier.
+            -- Player death does not mean the quest target should be downgraded.
+            updateHuntStatus("MORREU • RETOMANDO O MESMO OBJETIVO DA QUEST", huntTiers[RYU_STATE.HUNT.QuestTier or currentTier or 1].Name)
+            return
+        end
+
+        if RYU_STATE.HUNT.Enabled and currentTier and currentTier > 1 then
+            local currentFS = readPlayerStatValue("FS") or 0
+            local currentPP = readPlayerStatValue("PSY") or 0
+            RYU_STATE.HUNT.FallbackTier = currentTier - 1
+            RYU_STATE.HUNT.RechallengeTier = currentTier
+            RYU_STATE.HUNT.RechallengeFS = math.max(1, currentFS) * RYU_STATE.CONFIG.HUNT_RECOVERY_MULTIPLIER
+            RYU_STATE.HUNT.RechallengePP = math.max(1, currentPP) * RYU_STATE.CONFIG.HUNT_RECOVERY_MULTIPLIER
+            updateHuntStatus(
+                "MORTE NO TIER " .. tostring(currentTier) .. " • RETESTE COM FS OU PP +50%",
+                huntTiers[currentTier - 1].Name
+            )
+        end
+    end
+
+    local function advanceTierAfterKill(entry)
+        if not entry or entry.KillRecorded then return end
+        entry.KillRecorded = true
+        if RYU_STATE.HUNT.QuestOwned then return end
+
+        local topTier = RYU_STATE.HUNT.MaxTestTier or 4
+        if entry.Tier == topTier then
+            local nextTier = topTier + 1
+            if nextTier == 9 then nextTier = 10 end -- skip the combined Rogue + Slayer grouping
+            RYU_STATE.HUNT.MaxTestTier = math.min(nextTier, #huntTiers)
+        end
+    end
+
+    local function registerHuntKill(entry)
+        if not RYU_STATE.HUNT.Enabled then
+            advanceTierAfterKill(entry)
+        end
+        if entry then
+            entry.AutoHuntTracking = false
+            if RYU_STATE.HUNT.Enabled then
+                entry.AutoHuntSkippedAt = os.clock()
+            end
+        end
+        RYU_STATE.HUNT.Target = nil
+        RYU_STATE.HUNT.SilentAimTarget = nil
+        RYU_STATE.HUNT.SilentAimInputWindowUntil = 0
+        RYU_STATE.HUNT.Test = nil
+        RYU_STATE.HUNT.TargetValidated = false
+            RYU_STATE.HUNT.NextFSAttackAt = 0
+        RYU_STATE.HUNT.WaitUntil = os.clock() + (RYU_STATE.HUNT.Enabled and 0.08 or math.min(1.5, RYU_STATE.CONFIG.HUNT_RESPAWN_WAIT))
+        RYU_STATE.HUNT.NextScanAt = os.clock() + (RYU_STATE.HUNT.Enabled and 0.05 or RYU_STATE.CONFIG.HUNT_SCAN_INTERVAL)
+        RYU_STATE.AUTOMATION_MANAGER.HuntBusy = false
+        local selectedTier = RYU_STATE.HUNT.SelectedTier or 4
+        updateHuntStatus(
+            RYU_STATE.HUNT.Enabled and ("NPC DERROTADO • PROXIMO TIER " .. tostring(selectedTier)) or "NPC DERROTADO • PROCURANDO PROXIMO ALVO",
+            entry and entry.Model and entry.Model.Name or "NENHUM"
+        )
+    end
+
+    local function getNaturalAimRay()
+        local camera = workspace.CurrentCamera
+        if not camera then return nil, nil end
+        local mousePosition
+        local mouseOk = pcall(function()
+            mousePosition = RYU_STATE.UserInputService:GetMouseLocation()
+        end)
+        if mouseOk and mousePosition then
+            local rayOk, aimRay = pcall(function()
+                return camera:ScreenPointToRay(mousePosition.X, mousePosition.Y)
+            end)
+            if rayOk and aimRay then
+                return aimRay.Origin, aimRay.Direction.Unit
+            end
+        end
+        return camera.CFrame.Position, camera.CFrame.LookVector
+    end
+
+    local function runStationaryAutoHunt(root, selectedTier, profile)
+        -- Auto Hunt is now a targetless, stationary R loop. No NPC-specific
+        -- Silent Aim, no target teleport, no character pivot, and no MoveTo.
+        RYU_STATE.HUNT.SilentAimEnabled = false
+        RYU_STATE.HUNT.SilentAimTarget = nil
+        RYU_STATE.HUNT.SilentAimInputWindowUntil = 0
+        RYU_STATE.HUNT.Target = nil
+        RYU_STATE.HUNT.Test = nil
+        RYU_STATE.HUNT.TargetValidated = false
+        RYU_STATE.HUNT.Tier = selectedTier
+
+        if not RYU_STATE.HUNT.CacheBuilt then
+            if not RYU_STATE.HUNT.CacheBuilding then
+                task.spawn(rebuildNpcCacheOnce)
+            end
+            updateHuntStatus("INDEXANDO NPCS • R FIXO SEM TELEPORTE", profile and profile.Name or "TIER " .. tostring(selectedTier))
+            return
+        end
+
+        local now = os.clock()
+        local candidates = profile and getAliveEntriesForTier(profile.InternalIndex) or {}
+        if #candidates == 0 then
+            if now >= (RYU_STATE.HUNT.NextCacheRescanAt or 0) then
+                RYU_STATE.HUNT.NextCacheRescanAt = now + 5
+                scheduleNpcCacheRescan()
+            end
+            updateHuntStatus(
+                selectedTier == 5 and "SEM THE BOLT CARREGADO • VA MANUALMENTE PARA OLD RUNIC" or "SEM NPCS DESTE TIER CARREGADOS • VA ATE A AREA",
+                profile and profile.Name or "TIER " .. tostring(selectedTier)
+            )
+            return
+        end
+
+        local sum = Vector3.zero
+        local validCount = 0
+        local groupRadius = 0
+        for _, entry in ipairs(candidates) do
+            if entry.Root and entry.Root.Parent and entry.Humanoid and entry.Humanoid.Health > 0 then
+                sum += entry.Root.Position
+                validCount += 1
+                if not entry.AutoHuntTracking then
+                    entry.AutoHuntTracking = true
+                    entry.AutoHuntHitCount = 0
+                    entry.AutoHuntLastHealth = entry.Humanoid.Health
+                    entry.AutoHuntLastHitAt = nil
+                    entry.AutoHuntStartedAt = now
+                end
+            end
+        end
+        if validCount == 0 then
+            updateHuntStatus("AGUARDANDO NPCS VIVOS", profile and profile.Name or "TIER")
+            return
+        end
+
+        local groupCenter = sum / validCount
+        for _, entry in ipairs(candidates) do
+            if entry.Root and entry.Root.Parent then
+                local offset = entry.Root.Position - groupCenter
+                local horizontalOffset = Vector3.new(offset.X, 0, offset.Z).Magnitude
+                groupRadius = math.max(groupRadius, horizontalOffset)
+            end
+        end
+
+        local distanceToGroup = (root.Position - groupCenter).Magnitude
+        if distanceToGroup > 250 then
+            updateHuntStatus(
+                string.format("THE BOLT A %.0f STUDS • VA MANUALMENTE PARA OLD RUNIC", distanceToGroup),
+                string.format("%s • %d NPCS", profile.Name, validCount)
+            )
+            return
+        end
+
+        -- The fixed anchor is created only after the player reaches the
+        -- recommended firing point. Enabling the mode never locks a bad spot.
+        local fixedDrift = 0
+        if RYU_STATE.HUNT.RStationaryTier5 and RYU_STATE.HUNT.RFixedPosition then
+            fixedDrift = (root.Position - RYU_STATE.HUNT.RFixedPosition.Position).Magnitude
+        end
+
+        local aimOrigin, aimDirection = getNaturalAimRay()
+        if not aimOrigin or not aimDirection then
+            updateHuntStatus("CAMERA INDISPONIVEL • R PAUSADO", profile.Name)
+            return
+        end
+
+        local centerVector = groupCenter - aimOrigin
+        local centerDot = -1
+        if centerVector.Magnitude > 0.01 then
+            centerDot = math.clamp(aimDirection:Dot(centerVector.Unit), -1, 1)
+        end
+        local centerAngle = math.deg(math.acos(centerDot))
+        local coneCos = math.cos(math.rad(18))
+        local inAimCone = 0
+        for _, entry in ipairs(candidates) do
+            local targetPosition = getNpcAimPosition(entry)
+            if targetPosition then
+                local targetVector = targetPosition - aimOrigin
+                if targetVector.Magnitude > 0.01 and aimDirection:Dot(targetVector.Unit) >= coneCos then
+                    inAimCone += 1
+                end
+            end
+        end
+
+        -- Geometry-only recommendation: stand just outside the group's footprint
+        -- on the side you are already occupying, then aim through its center.
+        local playerSide = Vector3.new(root.Position.X - groupCenter.X, 0, root.Position.Z - groupCenter.Z)
+        if playerSide.Magnitude < 0.01 then
+            playerSide = Vector3.new(-aimDirection.X, 0, -aimDirection.Z)
+        end
+        if playerSide.Magnitude < 0.01 then playerSide = Vector3.new(0, 0, 1) end
+        local recommendedStandOff = math.clamp(groupRadius + 24, 45, 90)
+        local suggestedPoint = groupCenter + playerSide.Unit * recommendedStandOff
+        local distanceToSuggested = (root.Position - suggestedPoint).Magnitude
+        if RYU_STATE.HUNT.RStationaryTier5 and not RYU_STATE.HUNT.RFixedInitialized
+            and distanceToSuggested <= 14 then
+            RYU_STATE.HUNT.RFixedPosition = root.CFrame
+            RYU_STATE.HUNT.RFixedInitialized = true
+            fixedDrift = 0
+        end
+
+        local localSuggestedOffset = root.CFrame:PointToObjectSpace(suggestedPoint)
+        local suggestedMoveDirection
+        if math.abs(localSuggestedOffset.X) > math.abs(localSuggestedOffset.Z) then
+            suggestedMoveDirection = localSuggestedOffset.X > 0 and "DIREITA" or "ESQUERDA"
+        else
+            suggestedMoveDirection = localSuggestedOffset.Z < 0 and "FRENTE" or "ATRAS"
+        end
+
+        local aimStatus
+        if centerAngle > 18 then
+            aimStatus = string.format("MIRA %0.0f° FORA DO CENTRO • ALINHE EM THE BOLT", centerAngle)
+        else
+            aimStatus = string.format("MIRA CENTRALIZADA • %d/%d NPCS NO CONE DE R", inAimCone, validCount)
+        end
+
+        local positionStatus = ""
+        if RYU_STATE.HUNT.RStationaryTier5 then
+            if not RYU_STATE.HUNT.RFixedInitialized then
+                positionStatus = string.format(" • APROXIME-SE DO PONTO SUGERIDO: %s %.0f STUDS", suggestedMoveDirection, distanceToSuggested)
+            elseif fixedDrift > 10 then
+                positionStatus = string.format(" • PONTO FIXO DESLOCADO %.0f", fixedDrift)
+            else
+                positionStatus = " • PONTO FIXO REGISTRADO"
+            end
+        end
+
+        local confirmedHits = 0
+        for _, entry in ipairs(candidates) do
+            confirmedHits += tonumber(entry.AutoHuntHitCount) or 0
+        end
+
+        if centerAngle <= 18 and now >= (RYU_STATE.HUNT.NextRPressAt or 0) then
+            local sent = pressHuntKey(0x52, false) -- Native R aim only; no target override.
+            local interval = math.max(1.35, (tonumber(RYU_STATE.CONFIG.HUNT_ATTACK_INTERVAL) or 0.80) * 1.8)
+            RYU_STATE.HUNT.NextRPressAt = os.clock() + (sent and interval or 0.75)
+            if sent then
+                updateHuntStatus(
+                    string.format("R DISPARADO • %s • %d/%d NA MIRA%s", aimStatus, inAimCone, validCount, positionStatus),
+                    string.format("%s • %d NPCS • %d HITS", profile.Name, validCount, confirmedHits)
+                )
+            else
+                updateHuntStatus("FALHA AO ENVIAR R • ROBLOX PRECISA ESTAR EM PRIMEIRO PLANO", profile.Name)
+            end
+            return
+        end
+
+        updateHuntStatus(
+            string.format("R FIXO • %s • %d/%d NA MIRA%s", aimStatus, inAimCone, validCount, positionStatus),
+            string.format("%s • CENTRO %.0f STUDS • %d HITS", profile.Name, distanceToGroup, confirmedHits)
+        )
+    end
+
+    local function huntCycle()
+        local autoHuntActive = RYU_STATE.HUNT.Enabled == true
+        local questHuntActive = not autoHuntActive and RYU_STATE.HUNT.QuestOwned == true
+        if RYU_STATE.cleaned or (not autoHuntActive and not questHuntActive) then return end
+
+        -- No camera lock or cursor steering in either hunt path.
+        setHuntMouseLock(false)
+
+        if not RYU_STATE.HUNT.CacheBuilt then
+            if not RYU_STATE.HUNT.CacheBuilding then
+                task.spawn(rebuildNpcCacheOnce)
+            end
+            RYU_STATE.AUTOMATION_MANAGER.HuntBusy = false
+            updateHuntStatus("INDEXANDO NPCS", "AGUARDE")
+            return
+        end
+
+        if RYU_STATE.pendingReturn or RYU_STATE.chainEquipBusy or RYU_STATE.AUTOMATION_MANAGER.ChainEquipScheduled
+            or RYU_STATE.questInteractionBusy or RYU_STATE.autoClaimBusy or RYU_STATE.questActionBusy then
+            RYU_STATE.AUTOMATION_MANAGER.HuntBusy = false
+            return
+        end
+
+        if os.clock() < RYU_STATE.HUNT.WaitUntil then
+            RYU_STATE.AUTOMATION_MANAGER.HuntBusy = false
+            RYU_STATE.AUTOMATION_MANAGER.HuntWaiting = true
+            updateHuntStatus("AGUARDANDO NPC", RYU_STATE.HUNT.CurrentTargetLabel)
+            return
+        end
+        RYU_STATE.AUTOMATION_MANAGER.HuntWaiting = false
+
+        if RYU_STATE.AUTOMATION_MANAGER.IsBlocked("HUNT") then return end
+        local character = RYU_STATE.player.Character
+        local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+        local root = character and character:FindFirstChild("HumanoidRootPart")
+        if not character or not humanoid or not root or humanoid.Health <= 0 then return end
+
+        if autoHuntActive then
+            local selectedTier = RYU_STATE.HUNT.RStationaryTier5 and 5 or (RYU_STATE.HUNT.SelectedTier or 5)
+            local profile = RYU_STATE.HUNT_TIER_OPTIONS[selectedTier]
+            runStationaryAutoHunt(root, selectedTier, profile)
+            RYU_STATE.AUTOMATION_MANAGER.HuntBusy = false
+            return
+        end
+
+        RYU_STATE.HUNT.SilentAimEnabled = true
+                RYU_STATE.AUTOMATION_MANAGER.HuntBusy = true
+        local target = RYU_STATE.HUNT.Target
+        local targetValid = target and target.Model and target.Model.Parent
+            and target.Humanoid and target.Humanoid.Parent and target.Humanoid.Health > 0
+            and target.Root and target.Root.Parent
+
+        if not targetValid then
+            if target then target.AutoHuntTracking = false end
+            RYU_STATE.HUNT.Target = nil
+            RYU_STATE.HUNT.Test = nil
+            RYU_STATE.HUNT.TargetValidated = false
+            if os.clock() < RYU_STATE.HUNT.NextScanAt then
+                RYU_STATE.AUTOMATION_MANAGER.HuntBusy = false
+                return
+            end
+
+            local selected, tierIndex = nil, nil
+            if RYU_STATE.HUNT.QuestOwned and RYU_STATE.HUNT.QuestTier then
+                local candidates = getAliveEntriesForTier(RYU_STATE.HUNT.QuestTier)
+                for _, entry in ipairs(candidates) do
+                    if not isNpcTooTough(entry, readPlayerStatValue("FS") or 0, readPlayerStatValue("PSY") or 0) then
+                        selected = entry
+                        break
+                    end
+                end
+                tierIndex = RYU_STATE.HUNT.QuestTier
+            end
+
+            if not selected then
+                RYU_STATE.HUNT.NextScanAt = os.clock() + RYU_STATE.CONFIG.HUNT_SCAN_INTERVAL
+                RYU_STATE.AUTOMATION_MANAGER.HuntBusy = false
+                updateHuntStatus("NPC DA QUEST NAO ENCONTRADO • AGUARDANDO", "NENHUM")
+                return
+            end
+
+            RYU_STATE.HUNT.Tier = tierIndex
+            RYU_STATE.HUNT.Target = selected
+            RYU_STATE.HUNT.TargetValidated = not RYU_STATE.HUNT.DamageTest
+            RYU_STATE.HUNT.NextFSAttackAt = os.clock() + 1.6
+            RYU_STATE.HUNT.NextMoveAt = 0
+            target = selected
+            targetValid = true
+        end
+
+        if not targetValid then
+            RYU_STATE.AUTOMATION_MANAGER.HuntBusy = false
+            return
+        end
+
+        -- Legacy Auto Quest-owned combat path; Auto Hunt itself always uses R only.
+        if humanoid.MaxHealth > 0 and humanoid.Health / humanoid.MaxHealth < RYU_STATE.CONFIG.HUNT_LOW_HP_PERCENT then
+            RYU_STATE.AUTOMATION_MANAGER.HuntBusy = false
+            updateHuntStatus("HP BAIXO • PAUSANDO ATAQUE", target.Model.Name)
+            return
+        end
+
+        local inRange = moveNearTarget(target)
+        if not inRange then
+            RYU_STATE.AUTOMATION_MANAGER.HuntBusy = false
+            updateHuntStatus("CAMINHANDO ATE O NPC", target.Model.Name)
+            return
+        end
+
+        if RYU_STATE.HUNT.DamageTest and not RYU_STATE.HUNT.TargetValidated and not RYU_STATE.HUNT.Test then
+            if not beginDamageTest(target) then
+                RYU_STATE.AUTOMATION_MANAGER.HuntBusy = false
+                return
+            end
+        elseif not RYU_STATE.HUNT.DamageTest then
+            RYU_STATE.HUNT.TargetValidated = true
+        end
+
+        local healthBeforeAttack = target.Humanoid.Health
+        local aimReady, attackSent, attackStatus = attackTarget(target)
+        if not aimReady then
+            RYU_STATE.AUTOMATION_MANAGER.HuntBusy = false
+            updateHuntStatus(attackStatus or "AGUARDANDO MIRA NO NPC", target.Model.Name)
+            return
+        end
+
+        local test = RYU_STATE.HUNT.Test
+        if test and RYU_STATE.HUNT.DamageTest and not test.StartedAt and attackSent then
+            test.StartedAt = os.clock()
+            test.InitialHealth = math.max(1, healthBeforeAttack)
+            test.Stage = "TESTE R"
+        end
+
+        if target.Humanoid.Health <= 0 then
+            registerHuntKill(target)
+            return
+        end
+
+        test = RYU_STATE.HUNT.Test
+        if test and RYU_STATE.HUNT.DamageTest then
+            if not test.StartedAt then
+                RYU_STATE.AUTOMATION_MANAGER.HuntBusy = false
+                updateHuntStatus(attackStatus or "MIRA PRONTA • AGUARDANDO ENVIO DE R", target.Model.Name)
+                return
+            end
+
+            local elapsed = os.clock() - test.StartedAt
+            local initial = math.max(1, test.InitialHealth)
+            local damagePercent = math.clamp((initial - target.Humanoid.Health) / initial, 0, 1)
+            if elapsed >= RYU_STATE.CONFIG.HUNT_DAMAGE_TEST_FAST
+                and damagePercent >= RYU_STATE.CONFIG.HUNT_DAMAGE_THRESHOLD_FAST then
+                RYU_STATE.HUNT.Test = nil
+                RYU_STATE.HUNT.TargetValidated = true
+                updateHuntStatus("R APROVADO • ATAQUE CONTINUO", target.Model.Name)
+            elseif elapsed >= RYU_STATE.CONFIG.HUNT_DAMAGE_TEST_FULL then
+                if damagePercent >= RYU_STATE.CONFIG.HUNT_DAMAGE_THRESHOLD_FULL then
+                    RYU_STATE.HUNT.Test = nil
+                    RYU_STATE.HUNT.TargetValidated = true
+                    updateHuntStatus("R APROVADO • ATAQUE CONTINUO", target.Model.Name)
+                else
+                    RYU_STATE.HUNT.TooTough[target.NameKey] = {
+                        FS = readPlayerStatValue("FS") or 0,
+                        PP = readPlayerStatValue("PSY") or 0,
+                    }
+                    RYU_STATE.HUNT.Target = nil
+                    RYU_STATE.HUNT.Test = nil
+                    RYU_STATE.HUNT.TargetValidated = false
+                    RYU_STATE.HUNT.NextScanAt = os.clock() + RYU_STATE.CONFIG.HUNT_SCAN_INTERVAL
+                    RYU_STATE.AUTOMATION_MANAGER.HuntBusy = false
+                    updateHuntStatus("QUEST HUNT SEM DANO CONFIRMADO • AGUARDANDO", target.Model.Name)
+                    return
+                end
+            else
+                updateHuntStatus(string.format("TESTE R: %.0f%%", damagePercent * 100), target.Model.Name)
+            end
+        else
+            updateHuntStatus((attackStatus or "R") .. " • HP NPC " .. formatStatNumber(target.Humanoid.Health), target.Model.Name)
+        end
+
+        RYU_STATE.AUTOMATION_MANAGER.HuntBusy = false
+    end
+
+    task.spawn(function()
+        while not RYU_STATE.cleaned do
+            local huntActive = RYU_STATE.HUNT.Enabled or RYU_STATE.HUNT.QuestOwned
+            if huntActive then
+                local ok, err = pcall(huntCycle)
+                if not ok then
+                    RYU_STATE.AUTOMATION_MANAGER.HuntBusy = false
+                    warn("[RYU HUNT] Cycle error:", err)
+                    updateHuntStatus("ERRO • VER CONSOLE", RYU_STATE.HUNT.CurrentTargetLabel)
+                end
+                task.wait(0.25)
+            else
+                -- No 10 Hz wakeups when the hunt system is disabled.
+                task.wait(1.0)
+            end
+        end
+    end)
+end
+
+local function autoQuestCycle()
+    if RYU_STATE.cleaned or not RYU_STATE.autoQuestEnabled or RYU_STATE.questActionBusy
+        or RYU_STATE.AUTOMATION_MANAGER.IsBlocked("QUEST") then return end
+
+    local objectives = findMainQuestObjectives()
+    if #objectives == 0 then
+        RYU_STATE.QUEST_WEIGHT.releaseMotion()
+        if RYU_STATE.MAIN_QUEST.ActiveTier == nil then
+            questSetStatus("CATALOGO MAIN QUEST CONCLUIDO OU SEM DADOS DE STAT", RYU_STATE.COLORS.Amber)
+        else
+            questSetStatus("NENHUM OBJETIVO PENDENTE NA TIER ATUAL", RYU_STATE.COLORS.Green)
+        end
+        return
+    end
+
+    local incomplete = {}
+    for _, objective in ipairs(objectives) do
+        if not isQuestObjectiveComplete(objective) then
+            table.insert(incomplete, objective)
+        end
+    end
+
+    if #incomplete == 0 then
+        RYU_STATE.QUEST_WEIGHT.releaseMotion()
+        local signatureParts = {}
+        for _, objective in ipairs(objectives) do
+            table.insert(signatureParts, table.concat({
+                tostring(objective.Stat),
+                tostring(objective.Goal),
+                tostring(objective.Progress or ""),
+                tostring(objective.ProgressGoal or ""),
+                tostring(objective.Text or ""),
+            }, ":"))
+        end
+        table.sort(signatureParts)
+        local signature = table.concat(signatureParts, "|")
+
+        if signature ~= RYU_STATE.lastSathObjectiveSignature then
+            local started = interactWithSath()
+            if started then
+                questSetStatus("OBJETIVOS CONCLUIDOS • FALANDO COM SATH", RYU_STATE.COLORS.Green)
+            end
+        else
+            questSetStatus("WAITING FOR SATH TO UPDATE QUEST", RYU_STATE.COLORS.Amber)
+        end
+        return
+    end
+
+    local killObjective = nil
+    for _, candidate in ipairs(incomplete) do
+        if candidate.Stat == "KILL" then
+            killObjective = candidate
+            break
+        end
+    end
+    if killObjective then
+        local mapped = RYU_STATE.HUNT.SetQuestTargetFromText(killObjective.Text .. " " .. killObjective.Context)
+        if mapped then
+            questSetStatus("QUEST DE COMBATE • NPC HUNT: " .. tostring(killObjective.Text), RYU_STATE.COLORS.Green)
+            return
+        else
+            RYU_STATE.HUNT.QuestOwned = false
+            questSetStatus("QUEST DE COMBATE NAO MAPEADA • MANUAL", RYU_STATE.COLORS.Amber)
+            return
+        end
+    else
+        RYU_STATE.HUNT.QuestOwned = false
+        RYU_STATE.HUNT.QuestTier = nil
+    end
+
+    local btObjective = nil
+    local psyObjective = nil
+    for _, candidate in ipairs(incomplete) do
+        if candidate.Stat == "BT" then
+            btObjective = candidate
+        elseif candidate.Stat == "PSY" then
+            psyObjective = candidate
+        end
+    end
+
+    local canCombine = RYU_STATE.SMART_TRAINING.QuestCombineBtPsyEnabled and btObjective and psyObjective
+        and (RYU_STATE.SMART_TRAINING.QuestPriorityMode == "AUTO" or RYU_STATE.SMART_TRAINING.QuestPriorityMode == "BT" or RYU_STATE.SMART_TRAINING.QuestPriorityMode == "PSY")
+
+    if canCombine then
+        RYU_STATE.QUEST_WEIGHT.performCombinedBTPSYStep(btObjective, psyObjective)
+        return
+    end
+
+    local objective = RYU_STATE.QUEST_WEIGHT.chooseQuestObjective(incomplete)
+    if not objective then return end
+    if objective.Stat ~= "MS" then
+        RYU_STATE.QUEST_WEIGHT.releaseMotion()
+    end
+    if objective.Stat == "KILL" then
+        questSetStatus("COMBAT OBJECTIVE: " .. (objective.Text or "NPC KILLS") .. " • MANUAL", RYU_STATE.COLORS.Amber)
+        return
+    end
+
+    if not RYU_STATE.QUEST_STAT_PRIORITY[objective.Stat] then
+        questSetStatus("UNSUPPORTED OBJECTIVE", RYU_STATE.COLORS.Amber)
+        return
+    end
+
+    local currentValue = readPlayerStatValue(objective.Stat)
+    if currentValue == nil and objective.Stat ~= "KILL" then
+        questSetStatus(objective.Stat .. " NAO DETECTADO • TREINO PAUSADO", RYU_STATE.COLORS.Amber)
+        return
+    end
+    if objective.Progress ~= nil and objective.ProgressGoal ~= nil then
+        questSetStatus(
+            objective.Stat .. " PROGRESS " .. formatStatNumber(objective.Progress)
+                .. "/" .. formatStatNumber(objective.ProgressGoal)
+                .. " • FALTA " .. formatStatNumber(math.max(0, objective.ProgressGoal - objective.Progress)),
+            RYU_STATE.COLORS.Green
+        )
+    else
+        questSetStatus(
+            objective.Stat .. " ATUAL " .. formatStatNumber(currentValue)
+                .. " / META " .. formatStatNumber(objective.Goal)
+                .. " • FALTA " .. formatStatNumber(math.max(0, objective.Goal - currentValue)),
+            RYU_STATE.COLORS.Green
+        )
+    end
+
+    performQuestTrainingStep(objective)
+end
+
+-- Quest monitor is event-independent and throttled; no per-frame scans.
+task.spawn(function()
+    while not RYU_STATE.cleaned do
+        if RYU_STATE.autoQuestEnabled then
+            local ok, err = pcall(autoQuestCycle)
+            if not ok then
+                warn("[RYU] Auto Quest cycle error:", err)
+                questSetStatus("ERROR - CHECK REAL CONSOLE", RYU_STATE.COLORS.Accent)
+            end
+        end
+        task.wait(RYU_STATE.CONFIG.QUEST_SCAN_INTERVAL)
+    end
+end)
+
+--// =====================================================================
+--// AUTO CLAIM DAILY + WEEKLY
+--// Only clicks visible Claim buttons whose progress is demonstrably complete.
+--// =====================================================================
+
+task.spawn(function()
+    while not RYU_STATE.cleaned do
+        if RYU_STATE.autoClaimQuestsEnabled then
+            local ok, err = pcall(autoClaimCycle)
+            if not ok then
+                warn("[RYU] Auto Claim cycle error:", err)
+                questSetStatus("AUTO CLAIM ERROR", RYU_STATE.COLORS.Accent)
+            end
+        end
+        task.wait(RYU_STATE.CONFIG.AUTO_CLAIM_SCAN_INTERVAL)
+    end
+end)
+
+--// =====================================================================
+--// POSITION RECORDER + TOOL TRACKER
+--// =====================================================================
+
+task.spawn(function()
+    while not RYU_STATE.cleaned do
+        if RYU_STATE.enabled and not RYU_STATE.pendingReturn then
+            local character = RYU_STATE.player.Character
+
+            if character then
+                local humanoid = character:FindFirstChildOfClass("Humanoid")
+                local root = character:FindFirstChild("HumanoidRootPart")
+
+                if humanoid and root and humanoid.Health > 0 then
+                    RYU_STATE.lastAliveCFrame = root.CFrame
+
+                    local toolName = getEquippedToolName(character)
+                    if toolName then
+                        RYU_STATE.lastEquippedToolName = toolName
+                    end
+                end
+            end
+        end
+
+        task.wait(RYU_STATE.CONFIG.POSITION_INTERVAL)
+    end
+end)
+
+--// =====================================================================
+--// RESPAWN RETURN
+--// =====================================================================
+
+local function processReturn(record, deadCharacter)
+    task.spawn(function()
+        local previousCharacter = deadCharacter
+
+        while not RYU_STATE.cleaned and RYU_STATE.enabled and RYU_STATE.pendingReturn == record do
+            local character = RYU_STATE.player.Character
+
+            if character and character ~= previousCharacter then
+                local humanoid = character:FindFirstChildOfClass("Humanoid")
+                    or character:WaitForChild("Humanoid", 15)
+                local root = character:FindFirstChild("HumanoidRootPart")
+                    or character:WaitForChild("HumanoidRootPart", 15)
+
+                if RYU_STATE.cleaned or not RYU_STATE.enabled or RYU_STATE.pendingReturn ~= record then
+                    return
+                end
+
+                if character ~= RYU_STATE.player.Character then
+                    previousCharacter = character
+                elseif humanoid and root and humanoid.Health > 0 then
+                    local deadline = os.clock() + RYU_STATE.CONFIG.RESPAWN_DELAY
+
+                    while not RYU_STATE.cleaned
+                        and RYU_STATE.enabled
+                        and RYU_STATE.pendingReturn == record
+                        and RYU_STATE.player.Character == character
+                        and humanoid.Health > 0
+                        and os.clock() < deadline do
+
+                        local remaining = math.ceil(deadline - os.clock())
+                        setStatus("RETURNING IN " .. remaining .. " SECONDS", RYU_STATE.COLORS.Accent)
+                        task.wait(0.25)
+                    end
+
+                    if RYU_STATE.cleaned or not RYU_STATE.enabled or RYU_STATE.pendingReturn ~= record then
+                        return
+                    end
+
+                    if RYU_STATE.player.Character ~= character or humanoid.Health <= 0 then
+                        previousCharacter = character
+                    else
+                        humanoid = character:FindFirstChildOfClass("Humanoid")
+                        root = character:FindFirstChild("HumanoidRootPart")
+
+                        if not humanoid or not root or humanoid.Health <= 0 then
+                            return
+                        end
+
+                        local success = pcall(function()
+                            character:PivotTo(record.CFrame)
+                            root.AssemblyLinearVelocity = Vector3.zero
+                            root.AssemblyAngularVelocity = Vector3.zero
+                        end)
+
+                        RYU_STATE.pendingReturn = nil
+
+                        if not success then
+                            setStatus("POSITION RESTORE FAILED", RYU_STATE.COLORS.Accent)
+                            return
+                        end
+
+                        RYU_STATE.lastAliveCFrame = record.CFrame
+                        print("[RYU] Position restored.")
+
+                        local currentBTForChain = readPlayerStatValue("BT") or 0
+                        if RYU_STATE.autoEquipChainEnabled and RYU_STATE.SMART_TRAINING.IsSelectedChainUnlocked(currentBTForChain) then
+                            -- The sequence is intentionally serialized:
+                            -- 1) PivotTo saved position (already completed above).
+                            -- 2) Wait CHAIN_AFTER_RETURN_DELAY.
+                            -- 3) Press 5 to open the Chain menu.
+                            -- 4) Wait CHAIN_MENU_OPEN_DELAY inside the menu function.
+                            -- 5) Find and click the selected Chain.
+                            RYU_STATE.AUTOMATION_MANAGER.ChainEquipScheduled = false
+                            RYU_STATE.chainEquipBusy = true
+                            RYU_STATE.chainSelectionReady = false
+                            RYU_STATE.AUTOMATION_MANAGER.LastChainAutoAttemptAt = os.clock()
+                            RYU_STATE.chainEquipScheduleSerial += 1
+                            local sequenceSerial = RYU_STATE.chainEquipScheduleSerial
+
+                            local postReturnDeadline = os.clock()
+                                + math.max(0, RYU_STATE.CONFIG.CHAIN_AFTER_RETURN_DELAY)
+
+                            while not RYU_STATE.cleaned
+                                and RYU_STATE.autoEquipChainEnabled
+                                and RYU_STATE.pendingReturn == nil
+                                and sequenceSerial == RYU_STATE.chainEquipScheduleSerial
+                                and RYU_STATE.player.Character == character
+                                and humanoid.Health > 0
+                                and os.clock() < postReturnDeadline do
+
+                                local remaining = math.max(0, postReturnDeadline - os.clock())
+                                setStatus(
+                                    "POSICAO RESTAURADA • MENU CHAIN EM "
+                                        .. string.format("%.1f", remaining) .. "s",
+                                    RYU_STATE.COLORS.Amber
+                                )
+                                task.wait(0.1)
+                            end
+
+                            if RYU_STATE.cleaned
+                                or not RYU_STATE.autoEquipChainEnabled
+                                or sequenceSerial ~= RYU_STATE.chainEquipScheduleSerial
+                                or RYU_STATE.player.Character ~= character
+                                or humanoid.Health <= 0 then
+                                RYU_STATE.chainEquipBusy = false
+                                return
+                            end
+
+                            local callOk, equipped, chainName = pcall(
+                                equipSelectedChainWithRetry,
+                                character,
+                                true -- Open the menu only after the post-return delay.
+                            )
+                            RYU_STATE.chainEquipBusy = false
+                            RYU_STATE.chainSelectionReady = callOk and equipped == true
+
+                            if callOk and equipped then
+                                RYU_STATE.AUTOMATION_MANAGER.ChainAutoEquippedLevel = RYU_STATE.selectedChainLevel
+                                setStatus("POSICAO + " .. chainName .. " SELECTED", RYU_STATE.COLORS.Green)
+                            else
+                                RYU_STATE.AUTOMATION_MANAGER.ChainAutoEquippedLevel = nil
+                                setStatus("POSICAO RESTAURADA • CHAIN NAO CONFIRMADA", RYU_STATE.COLORS.Amber)
+                                if not callOk then
+                                    warn("[RYU] Chain selection error after respawn:", equipped)
+                                end
+                            end
+
+                            if RYU_STATE.autoEquipEnabled and record.ToolName then
+                                task.wait(0.25)
+                                local toolRestored = equipSavedTool(character, record.ToolName)
+                                if toolRestored then
+                                    setStatus("POSICAO + CHAIN + " .. record.ToolName, RYU_STATE.COLORS.Green)
+                                else
+                                    print("[RYU] Saved training Tool unavailable:", record.ToolName)
+                                end
+                            end
+                        elseif RYU_STATE.autoEquipChainEnabled then
+                            RYU_STATE.chainSelectionReady = true
+                            setStatus(
+                                "POSICAO RESTAURADA • BT NORMAL ATE LIBERAR CHAIN " .. (RYU_STATE.CHAIN_ROMANS[RYU_STATE.selectedChainLevel] or "?"),
+                                RYU_STATE.COLORS.Green
+                            )
+                            print("[RYU] Selected Chain is not unlocked yet; normal BT progression remains active.")
+                            if RYU_STATE.autoEquipEnabled and record.ToolName then
+                                local toolRestored = equipSavedTool(character, record.ToolName)
+                                if toolRestored then
+                                    setStatus("POSICAO + " .. record.ToolName .. " • BT NORMAL", RYU_STATE.COLORS.Green)
+                                end
+                            end
+                        elseif RYU_STATE.autoEquipEnabled and record.ToolName then
+                            setStatus("POSITION RESTORED • EQUIPPING", RYU_STATE.COLORS.Green)
+                            local equipped = equipSavedTool(character, record.ToolName)
+
+                            if equipped then
+                                setStatus("POSITION + TOOL RESTORED", RYU_STATE.COLORS.Green)
+                                print("[RYU] Equipped:", record.ToolName)
+                            else
+                                setStatus("POSITION RESTORED • TOOL NOT FOUND", RYU_STATE.COLORS.Accent)
+                                print("[RYU] Tool unavailable:", record.ToolName)
+                            end
+                        else
+                            setStatus("POSITION RESTORED", RYU_STATE.COLORS.Green)
+                        end
+
+                        return
+                    end
+                else
+                    previousCharacter = character
+                end
+            end
+
+            task.wait(0.15)
+        end
+    end)
+end
+
+--// =====================================================================
+--// CHARACTER HANDLER
+--// =====================================================================
+
+RYU_STATE.characterGeneration = 0
+
+local function bindCharacter(character)
+    RYU_STATE.characterGeneration += 1
+    local generation = RYU_STATE.characterGeneration
+
+    task.spawn(function()
+        local humanoid = character:WaitForChild("Humanoid", 15)
+        local root = character:WaitForChild("HumanoidRootPart", 15)
+
+        if RYU_STATE.cleaned or generation ~= RYU_STATE.characterGeneration then return end
+        if not humanoid or not root then return end
+
+        disconnectCharacterConnections()
+
+        RYU_STATE.QUEST_WEIGHT.lastName = nil
+
+        if not RYU_STATE.pendingReturn and humanoid.Health > 0 then
+            RYU_STATE.lastAliveCFrame = root.CFrame
+        end
+
+        local initialTool = getEquippedToolName(character)
+        if initialTool then
+            RYU_STATE.lastEquippedToolName = initialTool
+        end
+
+        scheduleAutoInvisible(character, humanoid)
+
+        -- When Auto Respawn has a saved return pending, the return handler
+        -- selects the configured chain after restoring the saved position.
+        if not RYU_STATE.pendingReturn and RYU_STATE.autoEquipChainEnabled then
+            local currentBT = readPlayerStatValue("BT") or 0
+            if RYU_STATE.SMART_TRAINING.IsSelectedChainUnlocked(currentBT) then
+                RYU_STATE.chainSelectionReady = false
+                scheduleAutoEquipChain(character, 1.5)
+            else
+                RYU_STATE.chainSelectionReady = true
+                RYU_STATE.AUTOMATION_MANAGER.ChainAutoEquippedLevel = nil
+                print("[RYU] Normal BT training until Chain " .. (RYU_STATE.CHAIN_ROMANS[RYU_STATE.selectedChainLevel] or "?") .. " unlocks.")
+            end
+        end
+
+        table.insert(RYU_STATE.characterConnections, character.ChildAdded:Connect(function(child)
+            if child:IsA("Tool") then
+                RYU_STATE.lastEquippedToolName = child.Name
+            end
+        end))
+
+        table.insert(RYU_STATE.characterConnections, character.ChildRemoved:Connect(function(child)
+            if not child:IsA("Tool") then return end
+
+            task.defer(function()
+                if RYU_STATE.cleaned or RYU_STATE.player.Character ~= character then return end
+                if humanoid.Health > 0 then
+                    RYU_STATE.lastEquippedToolName = getEquippedToolName(character)
+                end
+            end)
+        end))
+
+        RYU_STATE.deathConnection = humanoid.Died:Connect(function()
+            RYU_STATE.QUEST_WEIGHT.releaseMotion()
+            if RYU_STATE.cleaned or not RYU_STATE.enabled then return end
+
+            local savedCFrame = RYU_STATE.lastAliveCFrame
+            if root.Parent then
+                local ok, currentCFrame = pcall(function()
+                    return root.CFrame
+                end)
+                if ok then
+                    savedCFrame = currentCFrame
+                end
+            end
+
+            if not savedCFrame then return end
+
+            local currentTool = getEquippedToolName(character)
+            if currentTool then
+                RYU_STATE.lastEquippedToolName = currentTool
+            end
+
+            local savedToolName = RYU_STATE.autoEquipEnabled and RYU_STATE.lastEquippedToolName or nil
+            local record = {
+                CFrame = savedCFrame,
+                ToolName = savedToolName,
+            }
+
+            RYU_STATE.pendingReturn = record
+            if RYU_STATE.HUNT and RYU_STATE.HUNT.OnPlayerDeath then
+                RYU_STATE.HUNT.OnPlayerDeath()
+            end
+            RYU_STATE.chainEquipScheduleSerial += 1
+            if RYU_STATE.autoEquipChainEnabled then
+                RYU_STATE.chainSelectionReady = false
+                RYU_STATE.AUTOMATION_MANAGER.ChainAutoEquippedLevel = nil
+            end
+            setStatus("DEATH DETECTED • POSITION SAVED", RYU_STATE.COLORS.Accent)
+
+            print("[RYU] Saved position.")
+            if savedToolName then
+                print("[RYU] Saved tool:", savedToolName)
+            end
+
+            processReturn(record, character)
+        end)
+    end)
+end
+
+keepConnection(RYU_STATE.player.CharacterAdded:Connect(bindCharacter))
+if RYU_STATE.player.Character then
+    bindCharacter(RYU_STATE.player.Character)
+end
+
+--// =====================================================================
+--// TOGGLE HANDLERS + PERSISTENCE
+--// =====================================================================
+
+local function blockCompetingToggleDuringHunt()
+    if not RYU_STATE.autoHuntEnabled then return false end
+    setStatus("AUTO HUNT EXCLUSIVO • DESATIVE PARA USAR OUTRA AUTOMACAO", RYU_STATE.COLORS.Amber)
+    updateAllToggles()
+    return true
+end
+
+keepConnection(RYU_STATE.respawnButton.MouseButton1Click:Connect(function()
+    if blockCompetingToggleDuringHunt() then return end
+        if ignoreClickAfterWindowDrag() then return end
+    RYU_STATE.enabled = not RYU_STATE.enabled
+
+    if not RYU_STATE.enabled then
+        RYU_STATE.pendingReturn = nil
+    else
+        local character = RYU_STATE.player.Character
+        local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+        local root = character and character:FindFirstChild("HumanoidRootPart")
+
+        if humanoid and root and humanoid.Health > 0 then
+            RYU_STATE.lastAliveCFrame = root.CFrame
+            local currentTool = getEquippedToolName(character)
+            if currentTool then RYU_STATE.lastEquippedToolName = currentTool end
+        end
+    end
+
+    updateAllToggles()
+    saveSettings()
+end))
+
+keepConnection(RYU_STATE.equipButton.MouseButton1Click:Connect(function()
+    if blockCompetingToggleDuringHunt() then return end
+        if ignoreClickAfterWindowDrag() then return end
+    RYU_STATE.autoEquipEnabled = not RYU_STATE.autoEquipEnabled
+
+    if RYU_STATE.autoEquipEnabled then
+        local currentTool = getEquippedToolName(RYU_STATE.player.Character)
+        if currentTool then RYU_STATE.lastEquippedToolName = currentTool end
+    end
+
+    updateAllToggles()
+    saveSettings()
+end))
+
+keepConnection(RYU_STATE.invisibleButton.MouseButton1Click:Connect(function()
+    if blockCompetingToggleDuringHunt() then return end
+        if ignoreClickAfterWindowDrag() then return end
+    RYU_STATE.autoInvisibleEnabled = not RYU_STATE.autoInvisibleEnabled
+
+    if not RYU_STATE.autoInvisibleEnabled then
+        RYU_STATE.invisibleScheduleSerial += 1
+    else
+        local character = RYU_STATE.player.Character
+        local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+        if character and humanoid and humanoid.Health > 0 then
+            scheduleAutoInvisible(character, humanoid)
+        end
+    end
+
+    updateAllToggles()
+    saveSettings()
+end))
+
+keepConnection(RYU_STATE.chainButton.MouseButton1Click:Connect(function()
+    if blockCompetingToggleDuringHunt() then return end
+        if ignoreClickAfterWindowDrag() then return end
+    RYU_STATE.autoEquipChainEnabled = not RYU_STATE.autoEquipChainEnabled
+
+    RYU_STATE.lastNavigatedBTIndex = 0
+
+    if not RYU_STATE.autoEquipChainEnabled then
+        RYU_STATE.chainEquipScheduleSerial += 1
+        RYU_STATE.AUTOMATION_MANAGER.ChainEquipScheduled = false
+        RYU_STATE.AUTOMATION_MANAGER.ChainAutoEquippedLevel = nil
+        RYU_STATE.chainSelectionReady = true -- User may keep a Chain equipped manually.
+    else
+        RYU_STATE.chainEquipScheduleSerial += 1
+        RYU_STATE.AUTOMATION_MANAGER.ChainEquipScheduled = false
+        RYU_STATE.AUTOMATION_MANAGER.ChainAutoEquippedLevel = nil
+        local character = RYU_STATE.player.Character
+        local currentBT = readPlayerStatValue("BT") or 0
+        if RYU_STATE.SMART_TRAINING.IsSelectedChainUnlocked(currentBT) then
+            RYU_STATE.chainSelectionReady = false
+            if character and not RYU_STATE.pendingReturn then
+                scheduleAutoEquipChain(character, 0.35)
+            end
+        else
+            RYU_STATE.chainSelectionReady = true
+            setStatus(
+                "BT NORMAL • CHAIN " .. (RYU_STATE.CHAIN_ROMANS[RYU_STATE.selectedChainLevel] or "?")
+                    .. " LIBERA EM " .. formatStatNumber(RYU_STATE.SMART_TRAINING.ChainUnlockRequirements[RYU_STATE.selectedChainLevel]),
+                RYU_STATE.COLORS.Amber
+            )
+        end
+    end
+
+    updateAllToggles()
+    saveSettings()
+
+    print("[RYU] Auto Equip Chain:", RYU_STATE.autoEquipChainEnabled and "ON" or "OFF")
+end))
+
+keepConnection(RYU_STATE.chainSelectButton.MouseButton1Click:Connect(function()
+        if ignoreClickAfterWindowDrag() then return end
+    RYU_STATE.chainDropdown.Visible = not RYU_STATE.chainDropdown.Visible
+    RYU_STATE.chainSelectButton.Text = "CHAIN " .. RYU_STATE.CHAIN_ROMANS[RYU_STATE.selectedChainLevel]
+        .. (RYU_STATE.chainDropdown.Visible and "  ^" or "  v")
+end))
+
+for level, optionButton in ipairs(RYU_STATE.chainOptionButtons) do
+    keepConnection(optionButton.MouseButton1Click:Connect(function()
+        if ignoreClickAfterWindowDrag() then return end
+        RYU_STATE.selectedChainLevel = level
+        RYU_STATE.chainDropdown.Visible = false
+        RYU_STATE.lastNavigatedBTIndex = 0
+
+        RYU_STATE.chainEquipScheduleSerial += 1
+        RYU_STATE.AUTOMATION_MANAGER.ChainEquipScheduled = false
+        RYU_STATE.AUTOMATION_MANAGER.ChainAutoEquippedLevel = nil
+        local currentBT = readPlayerStatValue("BT") or 0
+        if RYU_STATE.autoEquipChainEnabled and RYU_STATE.SMART_TRAINING.IsSelectedChainUnlocked(currentBT) then
+            RYU_STATE.chainSelectionReady = false
+        else
+            RYU_STATE.chainSelectionReady = true
+        end
+
+        updateAllToggles()
+        saveSettings()
+
+        print("[RYU] Selected Chain:", RYU_STATE.CHAIN_ROMANS[RYU_STATE.selectedChainLevel])
+
+        -- Apply the new choice immediately when Auto Equip Chain is enabled.
+        local character = RYU_STATE.player.Character
+        if RYU_STATE.autoEquipChainEnabled and RYU_STATE.SMART_TRAINING.IsSelectedChainUnlocked(currentBT)
+            and character and not RYU_STATE.pendingReturn then
+            scheduleAutoEquipChain(character, 0.35)
+        elseif RYU_STATE.autoEquipChainEnabled then
+            setStatus(
+                "AGUARDANDO " .. (RYU_STATE.CHAIN_ROMANS[RYU_STATE.selectedChainLevel] or "?")
+                    .. " • REQUISITO " .. formatStatNumber(RYU_STATE.SMART_TRAINING.ChainUnlockRequirements[RYU_STATE.selectedChainLevel]),
+                RYU_STATE.COLORS.Amber
+            )
+        end
+    end))
+end
+
+keepConnection(RYU_STATE.autoAreaBTButton.MouseButton1Click:Connect(function()
+    if blockCompetingToggleDuringHunt() then return end
+        if ignoreClickAfterWindowDrag() then return end
+    RYU_STATE.autoAreaBTEnabled = not RYU_STATE.autoAreaBTEnabled
+    if RYU_STATE.autoAreaBTEnabled then
+        RYU_STATE.autoAreaFSEnabled = false
+        RYU_STATE.autoAreaPsyEnabled = false
+        RYU_STATE.lastNavigatedBTIndex = 0
+        RYU_STATE.AUTOMATION_MANAGER.LastBTAreaMode = nil
+        if not RYU_STATE.autoEquipChainEnabled then
+            RYU_STATE.chainSelectionReady = true -- User is responsible for equipping the selected Chain manually.
+        end
+        setStatus("AREA BT: PROCURANDO AREA NORMAL OU CHAIN DISPONIVEL", RYU_STATE.COLORS.Green)
+    end
+    updateAllToggles()
+    saveSettings()
+    print("[RYU] Auto Area BT:", RYU_STATE.autoAreaBTEnabled and "ON" or "OFF")
+end))
+
+keepConnection(RYU_STATE.autoAreaPsyButton.MouseButton1Click:Connect(function()
+    if blockCompetingToggleDuringHunt() then return end
+        if ignoreClickAfterWindowDrag() then return end
+    RYU_STATE.autoAreaPsyEnabled = not RYU_STATE.autoAreaPsyEnabled
+    if RYU_STATE.autoAreaPsyEnabled then
+        RYU_STATE.autoAreaBTEnabled = false
+        RYU_STATE.autoAreaFSEnabled = false
+        RYU_STATE.lastNavigatedPsyIndex = 0
+        setStatus("AREA PSY: PROCURANDO PROXIMA AREA", RYU_STATE.COLORS.Green)
+    end
+    updateAllToggles()
+    saveSettings()
+    print("[RYU] Auto Area PSY:", RYU_STATE.autoAreaPsyEnabled and "ON" or "OFF")
+end))
+
+keepConnection(RYU_STATE.autoAreaFSButton.MouseButton1Click:Connect(function()
+    if blockCompetingToggleDuringHunt() then return end
+        if ignoreClickAfterWindowDrag() then return end
+    RYU_STATE.autoAreaFSEnabled = not RYU_STATE.autoAreaFSEnabled
+    if RYU_STATE.autoAreaFSEnabled then
+        RYU_STATE.autoAreaBTEnabled = false
+        RYU_STATE.autoAreaPsyEnabled = false
+        RYU_STATE.lastNavigatedFSIndex = 0
+        setStatus("AREA FS: CALCULANDO MELHOR AREA DISPONIVEL", RYU_STATE.COLORS.Green)
+    end
+    updateAllToggles()
+    saveSettings()
+    print("[RYU] Auto Area FS:", RYU_STATE.autoAreaFSEnabled and "ON" or "OFF")
+end))
+
+keepConnection(RYU_STATE.deathGrindButton.MouseButton1Click:Connect(function()
+    if blockCompetingToggleDuringHunt() then return end
+        if ignoreClickAfterWindowDrag() then return end
+    RYU_STATE.SMART_TRAINING.DeathGrindEnabled = not RYU_STATE.SMART_TRAINING.DeathGrindEnabled
+    RYU_STATE.lastNavigatedBTIndex = 0
+    setStatus(
+        RYU_STATE.SMART_TRAINING.DeathGrindEnabled and "DEATH GRIND: ENTRA A PARTIR DE 1/20 DO REQUISITO" or "BT SEGURO: ESPERA O MULTIPLICADOR AFK",
+        RYU_STATE.SMART_TRAINING.DeathGrindEnabled and RYU_STATE.COLORS.Green or RYU_STATE.COLORS.Amber
+    )
+    updateAllToggles()
+    saveSettings()
+    print("[RYU] Death Grind:", RYU_STATE.SMART_TRAINING.DeathGrindEnabled and "ON (1/20 threshold)" or "OFF (safe threshold)")
+end))
+
+RYU_STATE.QUEST_PRIORITY_CYCLE = {"AUTO", "BT", "FS", "PSY", "MS", "JF"}
+keepConnection(RYU_STATE.questPriorityButton.MouseButton1Click:Connect(function()
+        if ignoreClickAfterWindowDrag() then return end
+    local currentIndex = 1
+    for index, mode in ipairs(RYU_STATE.QUEST_PRIORITY_CYCLE) do
+        if mode == RYU_STATE.SMART_TRAINING.QuestPriorityMode then
+            currentIndex = index
+            break
+        end
+    end
+    RYU_STATE.SMART_TRAINING.QuestPriorityMode = RYU_STATE.QUEST_PRIORITY_CYCLE[(currentIndex % #RYU_STATE.QUEST_PRIORITY_CYCLE) + 1]
+    updateAllToggles()
+    saveSettings()
+    print("[RYU] Quest priority:", RYU_STATE.SMART_TRAINING.QuestPriorityMode)
+end))
+
+keepConnection(RYU_STATE.autoQuestButton.MouseButton1Click:Connect(function()
+    if blockCompetingToggleDuringHunt() then return end
+        if ignoreClickAfterWindowDrag() then return end
+    RYU_STATE.autoQuestEnabled = not RYU_STATE.autoQuestEnabled
+
+    if not RYU_STATE.autoQuestEnabled and RYU_STATE.QUEST_WEIGHT.releaseMotion then
+        RYU_STATE.QUEST_WEIGHT.releaseMotion()
+    end
+
+    if RYU_STATE.autoQuestEnabled then
+        RYU_STATE.questSavedAreaBT = RYU_STATE.autoAreaBTEnabled
+        RYU_STATE.questSavedAreaFS = RYU_STATE.autoAreaFSEnabled
+        RYU_STATE.questSavedAreaPsy = RYU_STATE.autoAreaPsyEnabled
+        questSetStatus("CALCULANDO MAIN QUEST PELOS ATRIBUTOS", RYU_STATE.COLORS.Green)
+    else
+        RYU_STATE.autoAreaBTEnabled = RYU_STATE.questSavedAreaBT
+        RYU_STATE.autoAreaFSEnabled = RYU_STATE.questSavedAreaFS
+        RYU_STATE.autoAreaPsyEnabled = RYU_STATE.questSavedAreaPsy
+        RYU_STATE.questTrainingAnchorName = nil
+        questSetStatus("DISABLED", RYU_STATE.COLORS.Sub)
+    end
+
+    updateAllToggles()
+    saveSettings()
+    print("[RYU] Auto Quest:", RYU_STATE.autoQuestEnabled and "ON" or "OFF")
+end))
+
+keepConnection(RYU_STATE.autoClaimQuestsButton.MouseButton1Click:Connect(function()
+    if blockCompetingToggleDuringHunt() then return end
+        if ignoreClickAfterWindowDrag() then return end
+    RYU_STATE.autoClaimQuestsEnabled = not RYU_STATE.autoClaimQuestsEnabled
+
+    if RYU_STATE.autoClaimQuestsEnabled then
+        questSetStatus("SCANNING DAILY + WEEKLY", RYU_STATE.COLORS.Green)
+    end
+
+    updateAllToggles()
+    saveSettings()
+    print("[RYU] Auto Claim Quests:", RYU_STATE.autoClaimQuestsEnabled and "ON" or "OFF")
+end))
+
+keepConnection(RYU_STATE.autoDumbbellButton.MouseButton1Click:Connect(function()
+    if ignoreClickAfterWindowDrag() then return end
+    RYU_STATE.autoDumbbellEnabled = not RYU_STATE.autoDumbbellEnabled
+    if RYU_STATE.autoDumbbellEnabled then
+        RYU_STATE.autoAreaFSEnabled = false
+        setStatus("AUTO DUMBBELL: PROCURANDO O MAIOR PESO SEGURO", RYU_STATE.COLORS.Green)
+    end
+    updateAllToggles()
+    saveSettings()
+end))
+
+keepConnection(RYU_STATE.antiAfkButton.MouseButton1Click:Connect(function()
+    if RYU_STATE.autoHuntEnabled then
+        if not RYU_STATE.antiAfkEnabled then
+            RYU_STATE.antiAfkEnabled = true
+            startAntiAfk()
+        end
+        setStatus("ANTI-AFK MANTIDO ATIVO DURANTE O AUTO HUNT", RYU_STATE.COLORS.Green)
+        updateAllToggles()
+        return
+    end
+        if ignoreClickAfterWindowDrag() then return end
+    RYU_STATE.antiAfkEnabled = not RYU_STATE.antiAfkEnabled
+
+    if RYU_STATE.antiAfkEnabled then
+        startAntiAfk()
+    else
+        stopAntiAfk()
+    end
+
+    updateAllToggles()
+    saveSettings()
+end))
+
+local function disableCompetingAutomationForHunt()
+    -- Auto Hunt only owns the R key loop; keep Anti-AFK and visual performance controls.
+    RYU_STATE.enabled = false
+    RYU_STATE.pendingReturn = nil
+
+    RYU_STATE.autoEquipEnabled = false
+    RYU_STATE.autoEquipChainEnabled = false
+    RYU_STATE.chainEquipScheduleSerial += 1
+    RYU_STATE.AUTOMATION_MANAGER.ChainEquipScheduled = false
+    RYU_STATE.AUTOMATION_MANAGER.ChainAutoEquippedLevel = nil
+    RYU_STATE.chainSelectionReady = true
+
+    RYU_STATE.autoAreaBTEnabled = false
+    RYU_STATE.autoAreaFSEnabled = false
+    RYU_STATE.autoAreaPsyEnabled = false
+    RYU_STATE.autoQuestEnabled = false
+    RYU_STATE.autoClaimQuestsEnabled = false
+
+    RYU_STATE.autoInvisibleEnabled = false
+    RYU_STATE.invisibleScheduleSerial += 1
+    RYU_STATE.SMART_TRAINING.DeathGrindEnabled = false
+
+    RYU_STATE.huntSmartPullEnabled = false
+    RYU_STATE.HUNT.SmartPull = false
+    RYU_STATE.huntDamageTestEnabled = false
+    RYU_STATE.HUNT.DamageTest = false
+    RYU_STATE.HUNT.QuestOwned = false
+    RYU_STATE.HUNT.QuestTier = nil
+    RYU_STATE.HUNT.Target = nil
+    RYU_STATE.HUNT.Test = nil
+    RYU_STATE.AUTOMATION_MANAGER.HuntBusy = false
+
+    if RYU_STATE.QUEST_WEIGHT.releaseMotion then
+        pcall(RYU_STATE.QUEST_WEIGHT.releaseMotion)
+    end
+    if RYU_STATE.questStatusLabel and RYU_STATE.questStatusLabel.Parent then
+        RYU_STATE.questStatusLabel.Text = "DISABLED • AUTO HUNT EXCLUSIVO"
+    end
+
+    -- Keep the background watchdog enabled for overnight farming.
+    if not RYU_STATE.antiAfkEnabled then
+        RYU_STATE.antiAfkEnabled = true
+        startAntiAfk()
+    end
+end
+
+keepConnection(RYU_STATE.autoHuntButton.MouseButton1Click:Connect(function()
+        if ignoreClickAfterWindowDrag() then return end
+    local nextEnabled = not RYU_STATE.autoHuntEnabled
+    if nextEnabled then
+        disableCompetingAutomationForHunt()
+    end
+    RYU_STATE.autoHuntEnabled = nextEnabled
+    RYU_STATE.HUNT.Enabled = RYU_STATE.autoHuntEnabled
+    if RYU_STATE.HUNT.SetMouseLock then
+        RYU_STATE.HUNT.SetMouseLock(RYU_STATE.autoHuntEnabled)
+    end
+    if RYU_STATE.HUNT.Target then
+        RYU_STATE.HUNT.Target.AutoHuntTracking = false
+        RYU_STATE.HUNT.Target.AutoHuntSkippedAt = nil
+    end
+    RYU_STATE.HUNT.Target = nil
+    RYU_STATE.HUNT.SilentAimTarget = nil
+    RYU_STATE.HUNT.SilentAimInputWindowUntil = 0
+    RYU_STATE.HUNT.Test = nil
+    RYU_STATE.HUNT.TooTough = {}
+    RYU_STATE.HUNT.FallbackTier = nil
+    RYU_STATE.HUNT.RechallengeFS = nil
+    RYU_STATE.HUNT.RechallengePP = nil
+    RYU_STATE.HUNT.WaitUntil = 0
+    RYU_STATE.HUNT.NextFSAttackAt = 0
+    RYU_STATE.HUNT.SafeDistance = RYU_STATE.CONFIG.HUNT_APPROACH_DISTANCE
+    RYU_STATE.HUNT.LastPlayerHealth = nil
+    RYU_STATE.HUNT.NextRPressAt = 0
+    RYU_STATE.HUNT.NextAreaTeleportAt = 0
+    RYU_STATE.HUNT.NextCacheRescanAt = 0
+    RYU_STATE.huntSmartPullEnabled = false
+    RYU_STATE.HUNT.SmartPull = false
+    RYU_STATE.huntDamageTestEnabled = false
+    RYU_STATE.HUNT.DamageTest = false
+    RYU_STATE.AUTOMATION_MANAGER.HuntBusy = false
+    if RYU_STATE.autoHuntEnabled then
+        RYU_STATE.HUNT.NextScanAt = 0
+        local selectedTier = RYU_STATE.HUNT.SelectedTier or 5
+        local profile = RYU_STATE.HUNT_TIER_OPTIONS[selectedTier]
+        if RYU_STATE.HUNT.RStationaryTier5 then
+            RYU_STATE.HUNT.SelectedTier = 5
+            RYU_STATE.CONFIG.HUNT_SELECTED_TIER = 5
+            selectedTier = 5
+            profile = RYU_STATE.HUNT_TIER_OPTIONS[5]
+        end
+        RYU_STATE.HUNT.SilentAimEnabled = false
+        RYU_STATE.HUNT.UpdateStatus(
+            "R DIRETO • SEM TELEPORTE • USE A MIRA NATURAL",
+            profile and profile.Name or "TIER " .. tostring(selectedTier)
+        )
+    else
+        RYU_STATE.HUNT.QuestOwned = false
+        RYU_STATE.HUNT.QuestTier = nil
+        RYU_STATE.HUNT.UpdateStatus("DESATIVADO", "NENHUM")
+    end
+    updateAllToggles()
+    saveSettings()
+end))
+
+keepConnection(RYU_STATE.pullNpcButton.MouseButton1Click:Connect(function()
+    if ignoreClickAfterWindowDrag() then return end
+    local currentTier = math.clamp(math.floor(tonumber(RYU_STATE.HUNT.SelectedTier) or 5), 4, 10)
+    local nextTier = currentTier >= 10 and 4 or currentTier + 1
+    RYU_STATE.HUNT.RStationaryTier5 = false
+    RYU_STATE.HUNT.RFixedPosition = nil
+    RYU_STATE.HUNT.RFixedInitialized = false
+    RYU_STATE.HUNT.SelectedTier = nextTier
+    RYU_STATE.CONFIG.HUNT_SELECTED_TIER = nextTier
+    if RYU_STATE.HUNT.Target then
+        RYU_STATE.HUNT.Target.AutoHuntTracking = false
+    end
+    RYU_STATE.HUNT.Target = nil
+    RYU_STATE.HUNT.SilentAimTarget = nil
+    RYU_STATE.HUNT.SilentAimInputWindowUntil = 0
+    RYU_STATE.HUNT.NextScanAt = 0
+    RYU_STATE.HUNT.NextRPressAt = 0
+    RYU_STATE.HUNT.NextAreaTeleportAt = 0
+    RYU_STATE.HUNT.TierAreaAnchorCheckedAt[nextTier] = 0
+    RYU_STATE.HUNT.WaitUntil = 0
+    RYU_STATE.HUNT.TooTough = {}
+    local profile = RYU_STATE.HUNT_TIER_OPTIONS[nextTier]
+    RYU_STATE.HUNT.UpdateStatus("TIER SELECIONADO • R NA MIRA NATURAL", profile and profile.Name or tostring(nextTier))
+    updateAllToggles()
+    saveSettings()
+end))
+
+keepConnection(RYU_STATE.rFixedFarmButton.MouseButton1Click:Connect(function()
+    if ignoreClickAfterWindowDrag() then return end
+
+    local nextEnabled = not RYU_STATE.HUNT.RStationaryTier5
+    if nextEnabled then
+        if not RYU_STATE.autoHuntEnabled then
+            disableCompetingAutomationForHunt()
+            RYU_STATE.autoHuntEnabled = true
+            RYU_STATE.HUNT.Enabled = true
+        end
+
+        RYU_STATE.HUNT.RStationaryTier5 = true
+        RYU_STATE.HUNT.SelectedTier = 5
+        RYU_STATE.CONFIG.HUNT_SELECTED_TIER = 5
+        RYU_STATE.HUNT.RFixedPosition = nil
+        RYU_STATE.HUNT.RFixedInitialized = false
+        RYU_STATE.HUNT.Target = nil
+        RYU_STATE.HUNT.SilentAimTarget = nil
+        RYU_STATE.HUNT.SilentAimInputWindowUntil = 0
+        RYU_STATE.HUNT.NextScanAt = 0
+        RYU_STATE.HUNT.NextRPressAt = 0
+        RYU_STATE.HUNT.NextAreaTeleportAt = 0
+        RYU_STATE.HUNT.TierAreaAnchorCheckedAt[5] = 0
+        RYU_STATE.HUNT.TooTough = {}
+        RYU_STATE.autoDumbbellEnabled = true
+        RYU_STATE.autoAreaFSEnabled = false
+        RYU_STATE.HUNT.SilentAimEnabled = false
+        RYU_STATE.HUNT.UpdateStatus("VA MANUALMENTE PARA OLD RUNIC • PREPARANDO R FIXO", "THE BOLT • TIER 5")
+    else
+        RYU_STATE.HUNT.RStationaryTier5 = false
+        RYU_STATE.HUNT.RFixedPosition = nil
+        RYU_STATE.HUNT.RFixedInitialized = false
+        RYU_STATE.HUNT.Target = nil
+        RYU_STATE.HUNT.SilentAimTarget = nil
+        RYU_STATE.HUNT.NextScanAt = 0
+        RYU_STATE.HUNT.NextRPressAt = 0
+        RYU_STATE.HUNT.UpdateStatus("PONTO FIXO DESATIVADO • AUTO HUNT CONTINUA SEM TELEPORTE", "TIER " .. tostring(RYU_STATE.HUNT.SelectedTier))
+    end
+
+    updateAllToggles()
+    saveSettings()
+end))
+
+keepConnection(RYU_STATE.performanceModeButton.MouseButton1Click:Connect(function()
+        if ignoreClickAfterWindowDrag() then return end
+    setPerformanceMode(not RYU_STATE.blackoutDebloatEnabled, true)
+end))
+
+--// =====================================================================
+--// DEBLOAT CONFIG PERSISTENCE
+--// =====================================================================
+
+-- The aggressive visual mode is controlled by the DEBLOAT MAXIMO + TELA PRETA HUD button.
+-- Its state is saved in the same persistent JSON settings file.
+
+--// =====================================================================
+--// =====================================================================
+--// WINDOW DRAG - FULL SURFACE / SCREEN RECOVERY
+--// Uses input events only; no permanent RenderStepped work.
+--// =====================================================================
+
+RYU_STATE.draggingArmed = false
+RYU_STATE.draggingActive = false
+RYU_STATE.dragStart = nil
+RYU_STATE.dragStartCenter = nil
+RYU_STATE.dragGestureConsumed = false
+
+local function pointInsideGui(guiObject, point)
+    if not guiObject or not guiObject.Visible then return false end
+    local position = guiObject.AbsolutePosition
+    local size = guiObject.AbsoluteSize
+    return point.X >= position.X and point.X <= position.X + size.X
+        and point.Y >= position.Y and point.Y <= position.Y + size.Y
+end
+
+keepConnection(RYU_STATE.UserInputService.InputBegan:Connect(function(input)
+    if RYU_STATE.cleaned or not RYU_STATE.window.Visible then return end
+    if input.UserInputType ~= Enum.UserInputType.MouseButton1
+        and input.UserInputType ~= Enum.UserInputType.Touch then
+        return
+    end
+
+    local point = input.Position
+    if not pointInsideGui(RYU_STATE.window, point) then return end
+    if pointInsideGui(RYU_STATE.minimizeButton, point)
+        or pointInsideGui(RYU_STATE.closeButton, point) then
+        return
+    end
+
+    RYU_STATE.draggingArmed = true
+    RYU_STATE.draggingActive = false
+    RYU_STATE.dragStart = point
+    RYU_STATE.dragStartCenter = RYU_STATE.window.AbsolutePosition + (RYU_STATE.window.AbsoluteSize * 0.5)
+end))
+
+keepConnection(RYU_STATE.UserInputService.InputChanged:Connect(function(input)
+    if not RYU_STATE.draggingArmed then return end
+    if input.UserInputType ~= Enum.UserInputType.MouseMovement
+        and input.UserInputType ~= Enum.UserInputType.Touch then
+        return
+    end
+
+    local delta = input.Position - RYU_STATE.dragStart
+    if not RYU_STATE.draggingActive and delta.Magnitude >= 7 then
+        RYU_STATE.draggingActive = true
+        RYU_STATE.dragGestureConsumed = true
+        if RYU_STATE.dragGhost then RYU_STATE.dragGhost.Visible = false end
+    end
+
+    if RYU_STATE.draggingActive then
+        local targetCenter = clampWindowCenter(RYU_STATE.dragStartCenter + delta)
+        RYU_STATE.window.Position = UDim2.fromOffset(targetCenter.X, targetCenter.Y)
+    end
+end))
+
+keepConnection(RYU_STATE.UserInputService.InputEnded:Connect(function(input)
+    if input.UserInputType ~= Enum.UserInputType.MouseButton1
+        and input.UserInputType ~= Enum.UserInputType.Touch then
+        return
+    end
+
+    local wasDragging = RYU_STATE.draggingActive
+    RYU_STATE.draggingArmed = false
+    RYU_STATE.draggingActive = false
+    RYU_STATE.dragStart = nil
+    RYU_STATE.dragStartCenter = nil
+
+    if wasDragging then
+        task.delay(0.16, function()
+            RYU_STATE.dragGestureConsumed = false
+        end)
+    end
+end))
+
+--// =====================================================================
+--// CENTRAL MANAGER STATUS REFRESH
+--// Low-frequency UI update only; no per-frame work.
+--// =====================================================================
+
+task.spawn(function()
+    while not RYU_STATE.cleaned do
+        refreshFooter()
+        task.wait(1.0)
+    end
+end)
+
+--// =====================================================================
+--// LIVE DASHBOARD STATUS
+--// Reads stats every 3 seconds; deliberately not tied to RenderStepped.
+--// =====================================================================
+
+RYU_STATE.dashboardStatKeys = {"BT", "FS", "PSY", "MS", "JF"}
+RYU_STATE.dashboardStatNames = {
+    BT = "BODY TOUGHNESS",
+    FS = "FIST STRENGTH",
+    PSY = "PSYCHIC POWER",
+    MS = "MOVEMENT SPEED",
+    JF = "JUMP FORCE",
+}
+
+RYU_STATE.refreshDashboard = function()
+    if RYU_STATE.cleaned
+        or not RYU_STATE.blackoutDebloatEnabled
+        or not RYU_STATE.homePage
+        or not RYU_STATE.homePage.Visible then
+        return
+    end
+
+    for _, statKey in ipairs(RYU_STATE.dashboardStatKeys) do
+        local value = readPlayerStatValue(statKey)
+        local target = RYU_STATE.statValueLabels[statKey]
+        if target and target.Parent then
+            target.Text = formatStatNumber(value)
+        end
+    end
+
+    local btValue = readPlayerStatValue("BT") or 0
+    local psyValue = readPlayerStatValue("PSY") or 0
+
+    -- BT progress is based on the next entry threshold in the currently selected mode.
+    local btAreas = RYU_STATE.SMART_TRAINING.GetActiveBodyAreaList(btValue)
+    local btIndex = getBestUnlockedAreaIndex(btValue, btAreas, "BT")
+    local btNext = btAreas[btIndex + 1]
+    if btNext then
+        local threshold = getAreaEntryRequirement("BT", btNext)
+        local ratio = threshold > 0 and math.clamp(btValue / threshold, 0, 1) or 0
+        RYU_STATE.BTProgressFill.Size = UDim2.new(ratio, 0, 1, 0)
+    else
+        RYU_STATE.BTProgressFill.Size = UDim2.new(1, 0, 1, 0)
+    end
+
+    local psyIndex = getBestUnlockedAreaIndex(psyValue, RYU_STATE.PSY_AREAS, "PSY")
+    local psyNext = RYU_STATE.PSY_AREAS[psyIndex + 1]
+    if psyNext then
+        local ratio = psyNext.Requirement > 0 and math.clamp(psyValue / psyNext.Requirement, 0, 1) or 0
+        RYU_STATE.PSYProgressFill.Size = UDim2.new(ratio, 0, 1, 0)
+    else
+        RYU_STATE.PSYProgressFill.Size = UDim2.new(1, 0, 1, 0)
+    end
+
+    if RYU_STATE.dashboardTaskLabel and RYU_STATE.dashboardTaskLabel.Parent then
+        RYU_STATE.dashboardTaskLabel.Text = "CONTROLADOR: " .. tostring(RYU_STATE.AUTOMATION_MANAGER.GetOwner())
+    end
+
+    local roman = (RYU_STATE.CHAIN_ROMANS or {"I", "II", "III", "IV"})[RYU_STATE.selectedChainLevel] or "I"
+    local chainState = RYU_STATE.AUTOMATION_MANAGER.ChainAutoEquippedLevel == RYU_STATE.selectedChainLevel and "EQUIPADA"
+        or (RYU_STATE.autoEquipChainEnabled and "AGUARDANDO/SELECIONANDO" or "MANUAL")
+    if RYU_STATE.dashboardChainLabel and RYU_STATE.dashboardChainLabel.Parent then
+        RYU_STATE.dashboardChainLabel.Text = "CHAIN " .. roman .. " • " .. chainState
+    end
+
+    if RYU_STATE.dashboardQuestLabel and RYU_STATE.dashboardQuestLabel.Parent then
+        local mainState = RYU_STATE.autoQuestEnabled and (RYU_STATE.questStatusLabel.Text or "ATIVA") or "MAIN OFF"
+        local claimState = RYU_STATE.autoClaimQuestsEnabled and "DAILY/WEEKLY ON" or "DAILY/WEEKLY OFF"
+        RYU_STATE.dashboardQuestLabel.Text = tostring(mainState) .. " • " .. claimState
+    end
+    if RYU_STATE.dashboardActiveObjectiveLabel and RYU_STATE.dashboardActiveObjectiveLabel.Parent then
+        local activeSummary = RYU_STATE.HUNT.ActiveQuestSummary or RYU_STATE.activeQuestSummary or "OBJETIVO ATIVO: AGUARDANDO LEITURA"
+        local progressSummary = RYU_STATE.activeQuestCompletionSummary or ""
+        RYU_STATE.dashboardActiveObjectiveLabel.Text = activeSummary .. (progressSummary ~= "" and (" • " .. progressSummary) or "")
+    end
+end
+
+task.spawn(function()
+    while not RYU_STATE.cleaned do
+        local ok, err = pcall(RYU_STATE.refreshDashboard)
+        if not ok then
+            warn("[RYU] Dashboard refresh error:", err)
+        end
+        task.wait(RYU_STATE.CONFIG.DASHBOARD_REFRESH_INTERVAL)
+    end
+end)
+
+--// =====================================================================
+--// INITIALIZATION
+--// =====================================================================
+
+if RYU_STATE.autoHuntEnabled then
+    disableCompetingAutomationForHunt()
+    RYU_STATE.HUNT.Enabled = true
+    RYU_STATE.huntDamageTestEnabled = false
+    RYU_STATE.HUNT.DamageTest = false
+    RYU_STATE.HUNT.NextScanAt = 0
+    saveSettings()
+end
+
+updateAllToggles()
+
+if RYU_STATE.savedSettings then
+    print("[RYU] Configuracoes anteriores restauradas.")
+else
+    print("[RYU] Nenhuma configuracao salva; usando valores iniciais.")
+end
+
+print("================================")
+print("[RYU] PERFORMANCE HUB v21.7 CARREGADO")
+print("[RYU] Auto Quest:", RYU_STATE.autoQuestEnabled)
+print("[RYU] Auto Claim Quests:", RYU_STATE.autoClaimQuestsEnabled)
+print("[RYU] Auto Hunt (R only):", RYU_STATE.autoHuntEnabled)
+print("[RYU] Auto Dumbbell v21.7 (slot 6 picker + FS Punching):", RYU_STATE.autoDumbbellEnabled)
+print("[RYU] Dumbbell selector: slot 6 ToolTip -> Weight I-VII picker -> Punching FS Tool")
+print("[RYU] R Stationary Tier 5:", RYU_STATE.HUNT.RStationaryTier5)
+print("[RYU] Auto Respawn:", RYU_STATE.enabled)
+print("[RYU] Auto Equip:", RYU_STATE.autoEquipEnabled)
+print("[RYU] Auto Equip Chain:", RYU_STATE.autoEquipChainEnabled)
+print("[RYU] Auto Area BT:", RYU_STATE.autoAreaBTEnabled)
+print("[RYU] Auto Area FS:", RYU_STATE.autoAreaFSEnabled)
+print("[RYU] Auto Area PSY:", RYU_STATE.autoAreaPsyEnabled)
+print("[RYU] Auto Invisible:", RYU_STATE.autoInvisibleEnabled)
+print("[RYU] Anti-AFK:", RYU_STATE.antiAfkEnabled, "| watchdog:", RYU_STATE.CONFIG.ANTI_AFK_INTERVAL, "s | teleport diagnostic: Player.OnTeleport")
+print("[RYU] Debloat:", RYU_STATE.debloatEnabled)
+print("[RYU] Black screen + max debloat:", RYU_STATE.blackoutDebloatEnabled)
+print("[RYU] 3D rendering disabled by RYU:", RYU_STATE.renderDisabledByRyu)
+print("[RYU] Settings persistence:", RYU_STATE.persistenceStatus)
+print("[RYU] Respawn delay: 5 seconds after spawn")
+print("[RYU] Position interval: " .. tostring(RYU_STATE.CONFIG.POSITION_INTERVAL) .. " seconds")
+print("[RYU] Debloat batch: " .. tostring(RYU_STATE.CONFIG.DEBLOAT_BATCH_SIZE) .. " objects / " .. tostring(RYU_STATE.CONFIG.DEBLOAT_BATCH_PAUSE) .. "s pause")
+print("[RYU] UI animation: " .. tostring(1 / RYU_STATE.CONFIG.UI_ANIMATION_INTERVAL) .. " updates/s; 5 ash particles")
+print("[RYU] FPS profile: stat memo + GUI tree snapshots + smaller Debloat batches + FS hold cooldown")
+print("[RYU] Overview: embedded inside Black Screen; main panel auto-minimizes when enabled")
+print("[RYU] Auto Invisible delay: " .. tostring(RYU_STATE.CONFIG.AUTO_INVISIBLE_DELAY) .. " seconds")
+print("[RYU] Sequencia Chain: retorna a area -> " .. RYU_STATE.CONFIG.CHAIN_AFTER_RETURN_DELAY .. "s -> equipa/ativa Tool do slot 5 -> " .. RYU_STATE.CONFIG.CHAIN_MENU_OPEN_DELAY .. "s -> seleciona -> confirma -> repete se necessario (" .. RYU_STATE.CONFIG.CHAIN_MAX_ATTEMPTS .. " tentativas)")
+print("[RYU] Chain selection: Chain " .. ({"I", "II", "III", "IV"})[RYU_STATE.selectedChainLevel])
+print("[RYU] Chain: identifica Tool pelo Name/ToolTip -> Humanoid:EquipTool -> Tool:Activate -> seleciona Chains I/II/III/IV")
+print("[RYU] Tecla fisica 5: somente fallback quando Roblox esta em primeiro plano")
+print("[RYU] Chain trigger ToolTip anchor:", RYU_STATE.CONFIG.CHAIN_TOOL_TIP)
+print("[RYU] Auto Quest interval:", RYU_STATE.CONFIG.QUEST_SCAN_INTERVAL)
+print("[RYU] Auto Claim interval:", RYU_STATE.CONFIG.AUTO_CLAIM_SCAN_INTERVAL)
+print("[RYU] Quest objectives: official 30-tier Main Quest catalog + live player stats; GUI read is limited to current tier hint and kill-progress rows.")
+print("[RYU] Quest completion: numeric progress or objective-row completion marker; no ancestor-wide completion inference.")
+print("[RYU] NPC Hunt v21.7: Auto Hunt fires R from the live cursor/camera aim; no per-NPC Silent Aim, no NPC teleport, no Auto Hunt movement. Fixed mode is The Bolt Tier 5 at Old Runic.")
+print("[RYU] Chain areas: exact game requirement; Death Grind is never applied to Chain zones.")
+print("[RYU] MS/JF Auto Quest: best eligible weight; W held for movement, five Space taps per JF cycle.")
+print("[RYU] Weight menu delay:", RYU_STATE.CONFIG.WEIGHT_MENU_OPEN_DELAY, "timeout:", RYU_STATE.CONFIG.WEIGHT_MENU_TIMEOUT)
+print("[RYU] MS/JF anchors: dynamically detected treadmill/trampoline; no guessed coordinates")
+print("[RYU] Quest scan interval:", RYU_STATE.CONFIG.QUEST_SCAN_INTERVAL, "seconds")
+print("[RYU] Daily/Weekly claim scan interval:", RYU_STATE.CONFIG.AUTO_CLAIM_SCAN_INTERVAL, "seconds")
+print("[RYU] Death Grind:", RYU_STATE.SMART_TRAINING.DeathGrindEnabled and "ON (1/20)" or "OFF (AFK threshold)")
+print("[RYU] Quest priority:", RYU_STATE.SMART_TRAINING.QuestPriorityMode)
+print("[RYU] Simultaneous BT + PSY:", RYU_STATE.SMART_TRAINING.QuestCombineBtPsyEnabled)
+print("[RYU] Central manager: RESPAWN > CHAIN > SATH/QUEST/CLAIM > AREA")
+print("[RYU] Body area mode: NORMAL until selected Chain unlock; then selected Chain table")
+print("================================")

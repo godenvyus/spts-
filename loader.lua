@@ -1,5 +1,5 @@
 -- RYU Hub Loader
-local URL = "https://raw.githubusercontent.com/godenvyus/spts-/main/RYU_Performance_Hub_v21_7.lua"
+local URL = "https://raw.githubusercontent.com/godenvyus/spts-/main/RYU_Performance_Hub_v21_8.lua"
 
 local ok, source = pcall(function()
     return game:HttpGet(URL)

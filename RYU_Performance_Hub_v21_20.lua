@@ -426,16 +426,6 @@ local function keepConnection(connection, list)
     return connection
 end
 
--- Observe whether Roblox itself received the synthesized 5 key event.
--- This is separate from pcall success: an executor API call can succeed
--- without the game actually processing the key during a frame hitch.
-RYU_STATE.chainFiveInputSerial = 0
-keepConnection(RYU_STATE.UserInputService.InputBegan:Connect(function(input)
-    if input.KeyCode == Enum.KeyCode.Five then
-        RYU_STATE.chainFiveInputSerial += 1
-    end
-end))
-
 local function disconnectList(list)
     for _, connection in ipairs(list) do
         pcall(function()
@@ -2845,9 +2835,8 @@ local function equipSavedTool(character, toolName)
 end
 
 --// =====================================================================
---// MENU-BASED AUTO EQUIP CHAIN I-IV
---// O slot 5 e localizado pelo ToolTip exato. Primeiro tentamos Humanoid:EquipTool + Tool:Activate,
---// que nao depende da janela estar em foco. A tecla fisica 5 fica como fallback em primeiro plano.
+--// AUTO EQUIP CHAIN I-IV
+--// BTWeight e localizado pelo nome exato e equipado diretamente com Humanoid:EquipTool.
 --// =====================================================================
 
 RYU_STATE.CHAIN_ROMANS = {"I", "II", "III", "IV"}
@@ -3267,10 +3256,9 @@ local function scanChainMenuState(level)
     }
 end
 
---// ABERTURA DO MENU DE CHAINS SEM DEPENDER DO TECLADO FISICO
---// Primeiro usa o Tool real do slot 5 encontrado pelo ToolTip.
---// Humanoid:EquipTool reproduz a selecao do item da hotbar; Tool:Activate
---// tenta acionar o item diretamente. Isso evita depender do foco da janela.
+--// DETECCAO DO HUD DE CHAINS E SELECAO DIRETA DO BOTAO
+--// O equipamento de BTWeight abre o seletor; firesignal permite acionar o botao
+--// sem simular teclado/mouse fisico quando o executor oferece essa API.
 RYU_STATE.robloxWindowFocused = true
 pcall(function()
     keepConnection(RYU_STATE.UserInputService.WindowFocused:Connect(function()
@@ -8249,7 +8237,7 @@ local function processReturn(record, deadCharacter)
                                 RYU_STATE.chainSelectionReady = false
                                 RYU_STATE.autoChainReadyCharacter = nil
                                 RYU_STATE.autoChainReadyLevel = nil
-                                setStatus("CHAIN NAO CONFIRMADA • SEM REPETIR TECLA 5", RYU_STATE.COLORS.Amber)
+                                setStatus("CHAIN NAO CONFIRMADA • BTWEIGHT/HUD FALHOU", RYU_STATE.COLORS.Amber)
                                 warn("[RYU CHAIN] Sequencia interrompida:", callOk and tostring(reason) or tostring(equipped))
                             end
                             -- Don't restore prior Tool after selecting the Chain.

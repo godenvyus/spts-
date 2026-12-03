@@ -7563,25 +7563,25 @@ do
         RYU_STATE.HUNT.TargetValidated = false
         RYU_STATE.HUNT.Tier = selectedTier
 
-        if not RYU_STATE.HUNT.CacheBuilt then
-            if not RYU_STATE.HUNT.CacheBuilding then
-                task.spawn(rebuildNpcCacheOnce)
-            end
-            updateHuntStatus("INDEXANDO NPCS • R FIXO SEM TELEPORTE", profile and profile.Name or "TIER " .. tostring(selectedTier))
-            return
+        if not RYU_STATE.HUNT.CacheBuilt and not RYU_STATE.HUNT.CacheBuilding then
+            task.spawn(rebuildNpcCacheOnce)
         end
 
         local now = os.clock()
         local candidates = profile and getAliveEntriesForTier(profile.InternalIndex, true) or {}
         if #candidates == 0 then
-            if now >= (RYU_STATE.HUNT.NextCacheRescanAt or 0) then
+            if RYU_STATE.HUNT.CacheBuilding then
+                updateHuntStatus("INDEXANDO NPCS • PROCURANDO THE BOLT", profile and profile.Name or "TIER")
+            elseif now >= (RYU_STATE.HUNT.NextCacheRescanAt or 0) then
                 RYU_STATE.HUNT.NextCacheRescanAt = now + 1.5
                 scheduleNpcCacheRescan()
+                updateHuntStatus("ATUALIZANDO NPCS • PROCURANDO THE BOLT", profile and profile.Name or "TIER")
+            else
+                updateHuntStatus(
+                    "SEM THE BOLT CARREGADO • NOVA BUSCA EM BREVE",
+                    profile and profile.Name or "TIER " .. tostring(selectedTier)
+                )
             end
-            updateHuntStatus(
-                selectedTier == 5 and "SEM THE BOLT CARREGADO • VA MANUALMENTE PARA OLD RUNIC" or "SEM NPCS DESTE TIER CARREGADOS • VA ATE A AREA",
-                profile and profile.Name or "TIER " .. tostring(selectedTier)
-            )
             return
         end
 
@@ -7771,13 +7771,8 @@ do
             end
         end
 
-        if not RYU_STATE.HUNT.CacheBuilt then
-            if not RYU_STATE.HUNT.CacheBuilding then
-                task.spawn(rebuildNpcCacheOnce)
-            end
-            RYU_STATE.AUTOMATION_MANAGER.HuntBusy = false
-            updateHuntStatus("INDEXANDO NPCS", "AGUARDE")
-            return
+        if not RYU_STATE.HUNT.CacheBuilt and not RYU_STATE.HUNT.CacheBuilding then
+            task.spawn(rebuildNpcCacheOnce)
         end
 
         if RYU_STATE.pendingReturn or RYU_STATE.chainRunBusy 
@@ -9143,7 +9138,7 @@ print("[RYU] Auto Quest interval:", RYU_STATE.CONFIG.QUEST_SCAN_INTERVAL)
 print("[RYU] Auto Claim interval:", RYU_STATE.CONFIG.AUTO_CLAIM_SCAN_INTERVAL)
 print("[RYU] Quest objectives: official 30-tier Main Quest catalog + live player stats; GUI read is limited to current tier hint and kill-progress rows.")
 print("[RYU] Quest completion: numeric progress or objective-row completion marker; no ancestor-wide completion inference.")
-print("[RYU] NPC Hunt v21.9: anchor antes da indexacao, alvo R escolhido pelo NPC mais proximo, input de teclado foreground-first.")
+print("[RYU] NPC Hunt v21.10: anchor imediato, usa cache parcial em indexacao, R por alvo proximo e input foreground-first.")
 print("[RYU] Chain areas: exact game requirement; Death Grind is never applied to Chain zones.")
 print("[RYU] MS/JF Auto Quest: best eligible weight; W held for movement, five Space taps per JF cycle.")
 print("[RYU] Weight menu delay:", RYU_STATE.CONFIG.WEIGHT_MENU_OPEN_DELAY, "timeout:", RYU_STATE.CONFIG.WEIGHT_MENU_TIMEOUT)

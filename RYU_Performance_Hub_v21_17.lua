@@ -8786,61 +8786,94 @@ end))
 
 --// =====================================================================
 --// =====================================================================
---// WINDOW DRAG - EXPLICIT TITLEBAR GRIP
---// Only the top titlebar grip captures drag input; all panel content stays clickable.
-
+--// WINDOW DRAG - SAME INPUT MODEL AS THE WORKING MINIMIZED BUBBLE
+--// Capture MouseButton1/Touch with InputBegan, then track movement globally.
 RYU_STATE.draggingArmed = false
 RYU_STATE.draggingActive = false
 RYU_STATE.dragStart = nil
 RYU_STATE.dragStartCenter = nil
+RYU_STATE.dragTarget = nil
+RYU_STATE.dragRenderConnection = nil
 RYU_STATE.dragGestureConsumed = false
 
-local function beginWindowDragAt(point)
-    if RYU_STATE.cleaned or not RYU_STATE.window.Visible or not point then return end
-    RYU_STATE.draggingArmed = true
-    RYU_STATE.draggingActive = false
-    RYU_STATE.dragStart = point
-    RYU_STATE.dragStartCenter = RYU_STATE.window.AbsolutePosition
-        + (RYU_STATE.window.AbsoluteSize * 0.5)
+local function stopWindowDragSmoothing(snapToTarget)
+    if RYU_STATE.dragRenderConnection then
+        RYU_STATE.dragRenderConnection:Disconnect()
+        RYU_STATE.dragRenderConnection = nil
+    end
+    if snapToTarget and RYU_STATE.dragTarget then
+        local target = clampWindowCenter(RYU_STATE.dragTarget)
+        RYU_STATE.window.Position = UDim2.fromOffset(target.X, target.Y)
+    end
 end
 
-keepConnection(RYU_STATE.headerDragHandle.MouseButton1Down:Connect(function(x, y)
-    local point = Vector2.new(x, y)
-    local ok, mousePoint = pcall(function() return RYU_STATE.UserInputService:GetMouseLocation() end)
-    if ok and mousePoint then point = mousePoint end
-    beginWindowDragAt(point)
-end))
-
 keepConnection(RYU_STATE.headerDragHandle.InputBegan:Connect(function(input)
-    if input.UserInputType == Enum.UserInputType.Touch then beginWindowDragAt(input.Position) end
+    if input.UserInputType ~= Enum.UserInputType.MouseButton1
+        and input.UserInputType ~= Enum.UserInputType.Touch then
+        return
+    end
+    if RYU_STATE.cleaned or not RYU_STATE.window.Visible then return end
+
+    RYU_STATE.draggingArmed = true
+    RYU_STATE.draggingActive = false
+    RYU_STATE.dragGestureConsumed = false
+    RYU_STATE.dragStart = input.Position
+    local center = RYU_STATE.window.AbsolutePosition + (RYU_STATE.window.AbsoluteSize * 0.5)
+    RYU_STATE.dragStartCenter = Vector2.new(center.X, center.Y)
+    RYU_STATE.dragTarget = RYU_STATE.dragStartCenter
 end))
 
 keepConnection(RYU_STATE.UserInputService.InputChanged:Connect(function(input)
     if not RYU_STATE.draggingArmed then return end
     if input.UserInputType ~= Enum.UserInputType.MouseMovement
-        and input.UserInputType ~= Enum.UserInputType.Touch then return end
-    local delta = input.Position - RYU_STATE.dragStart
-    if not RYU_STATE.draggingActive and delta.Magnitude >= 4 then
-        RYU_STATE.draggingActive = true
-        RYU_STATE.dragGestureConsumed = true
-        if RYU_STATE.dragGhost then RYU_STATE.dragGhost.Visible = false end
+        and input.UserInputType ~= Enum.UserInputType.Touch then
+        return
     end
-    if RYU_STATE.draggingActive then
-        local targetCenter = clampWindowCenter(RYU_STATE.dragStartCenter + delta)
-        RYU_STATE.window.Position = UDim2.fromOffset(targetCenter.X, targetCenter.Y)
+
+    local delta = input.Position - RYU_STATE.dragStart
+    if not RYU_STATE.draggingActive and delta.Magnitude < 6 then return end
+
+    RYU_STATE.draggingActive = true
+    RYU_STATE.dragGestureConsumed = true
+    if RYU_STATE.dragGhost then RYU_STATE.dragGhost.Visible = false end
+    RYU_STATE.dragTarget = clampWindowCenter(RYU_STATE.dragStartCenter + delta)
+
+    if not RYU_STATE.dragRenderConnection then
+        RYU_STATE.dragRenderConnection = RYU_STATE.RunService.RenderStepped:Connect(function(dt)
+            if RYU_STATE.cleaned or not RYU_STATE.draggingArmed or not RYU_STATE.window.Visible then
+                stopWindowDragSmoothing(false)
+                return
+            end
+            local target = RYU_STATE.dragTarget
+            if not target then return end
+            local current = RYU_STATE.window.AbsolutePosition + (RYU_STATE.window.AbsoluteSize * 0.5)
+            local alpha = 1 - math.exp(-22 * math.clamp(dt, 0, 0.1))
+            local nextCenter = current:Lerp(target, alpha)
+            RYU_STATE.window.Position = UDim2.fromOffset(nextCenter.X, nextCenter.Y)
+        end)
     end
 end))
 
 keepConnection(RYU_STATE.UserInputService.InputEnded:Connect(function(input)
     if input.UserInputType ~= Enum.UserInputType.MouseButton1
-        and input.UserInputType ~= Enum.UserInputType.Touch then return end
+        and input.UserInputType ~= Enum.UserInputType.Touch then
+        return
+    end
     if not RYU_STATE.draggingArmed then return end
+
     local moved = RYU_STATE.draggingActive
     RYU_STATE.draggingArmed = false
     RYU_STATE.draggingActive = false
+    stopWindowDragSmoothing(true)
     RYU_STATE.dragStart = nil
     RYU_STATE.dragStartCenter = nil
-    if moved then task.delay(0.12, function() RYU_STATE.dragGestureConsumed = false end) end
+    RYU_STATE.dragTarget = nil
+
+    if moved then
+        task.delay(0.12, function()
+            RYU_STATE.dragGestureConsumed = false
+        end)
+    end
 end))
 
 --// CENTRAL MANAGER STATUS REFRESH

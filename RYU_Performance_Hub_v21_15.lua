@@ -4005,7 +4005,10 @@ local function equipSelectedChainWithRetry(character, forceOpenMenu)
         if markerConfirmed then
             return true, "Chain " .. selectedRoman, "tool held + selected marker"
         end
-        return false, nil, "slot-5 Tool already held; refusing to toggle it off"
+
+        -- Keep slot 5 in hand. equipSelectedChainFromMenu will call Tool:Activate
+        -- once to open the picker; it will not press 5 and toggle the Tool off.
+        print("[RYU] Slot-5 Tool already held; opening picker with one Tool:Activate.")
     end
 
     local callOk, equipped, chainName, reason = pcall(

@@ -9560,7 +9560,7 @@ RYU_STATE.refreshDashboard = function()
         local ratio = threshold > 0 and math.clamp(btValue / threshold, 0, 1) or 0
         RYU_STATE.BTProgressFill.Size = UDim2.new(ratio, 0, 1, 0)
     else
-        RYU_STATE.BTProgressFill.Size = UDim2.new(1, 0, 0, 0) + UDim2.new(0, 0, 1, 0)
+        RYU_STATE.BTProgressFill.Size = UDim2.new(1, 0, 1, 0)
     end
 
     local psyIndex = getBestUnlockedAreaIndex(psyValue, RYU_STATE.PSY_AREAS, "PSY")
@@ -9569,7 +9569,7 @@ RYU_STATE.refreshDashboard = function()
         local ratio = psyNext.Requirement > 0 and math.clamp(psyValue / psyNext.Requirement, 0, 1) or 0
         RYU_STATE.PSYProgressFill.Size = UDim2.new(ratio, 0, 1, 0)
     else
-        RYU_STATE.PSYProgressFill.Size = UDim2.new(1, 0, 0, 0) + UDim2.new(0, 0, 1, 0)
+        RYU_STATE.PSYProgressFill.Size = UDim2.new(1, 0, 1, 0)
     end
 
     if RYU_STATE.dashboardTaskLabel and RYU_STATE.dashboardTaskLabel.Parent then

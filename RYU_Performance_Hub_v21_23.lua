@@ -2605,6 +2605,38 @@ local function getAntiAfkMousePosition()
     )
 end
 
+local function tryModernVirtualInputMouseMove(position)
+    local virtualInput = RYU_STATE.antiAfkVirtualInput
+    if not virtualInput then
+        local createOk, created = pcall(function()
+            return RYU_STATE.UserInputService:CreateVirtualInput()
+        end)
+        if createOk and created then
+            virtualInput = created
+            RYU_STATE.antiAfkVirtualInput = created
+        end
+    end
+    if not virtualInput then
+        return false, "VIRTUALINPUT UNAVAILABLE"
+    end
+
+    local movedOut = pcall(function()
+        virtualInput:SendMousePosition(position + Vector2.new(2, 0))
+    end)
+    if not movedOut then
+        return false, "VIRTUALINPUT MOVE REJECTED"
+    end
+
+    task.wait(0.035)
+    local movedBack = pcall(function()
+        virtualInput:SendMousePosition(position)
+    end)
+    if movedBack then
+        return true, "VIRTUALINPUT MOUSE MOVE"
+    end
+    return false, "VIRTUALINPUT RETURN FAILED"
+end
+
 local function tryVirtualInputManagerMouseMove(position)
     local serviceOk, virtualInputManager = pcall(function()
         return game:GetService("VirtualInputManager")
@@ -2749,6 +2781,7 @@ sendAntiAfkInput = function(idleTime, trigger)
             local inputSent = false
             local route = "NONE"
             local attempts = {
+                function() return tryModernVirtualInputMouseMove(position) end,
                 function() return tryVirtualInputManagerMouseMove(position) end,
                 function() return tryVirtualUserMouseMove(position) end,
                 function() return tryVirtualUserRightClick(position) end,

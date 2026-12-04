@@ -9333,6 +9333,9 @@ local function counterNameMatches(value, metricKey)
     if not aliases then return false end
     local normalized = normalizeOverviewCounterName(value)
     if aliases[normalized] then return true end
+    for token in tostring(value or ""):lower():gmatch("[%w]+") do
+        if aliases[normalizeOverviewCounterName(token)] then return true end
+    end
     for alias in pairs(aliases) do
         if #alias >= 7 and normalized:find(alias, 1, true) then
             return true

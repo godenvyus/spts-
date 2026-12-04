@@ -9128,10 +9128,10 @@ keepConnection(RYU_STATE.autoHuntButton.MouseButton1Click:Connect(function()
         local selectedTier = RYU_STATE.HUNT.SelectedTier or 5
         local profile = RYU_STATE.HUNT_TIER_OPTIONS[selectedTier]
         if RYU_STATE.HUNT.RStationaryTier5 then
-            RYU_STATE.HUNT.SelectedTier = 5
-            RYU_STATE.CONFIG.HUNT_SELECTED_TIER = 5
-            selectedTier = 5
-            profile = RYU_STATE.HUNT_TIER_OPTIONS[5]
+            selectedTier = getConfiguredAutoHuntTier()
+            RYU_STATE.HUNT.SelectedTier = selectedTier
+            RYU_STATE.CONFIG.HUNT_SELECTED_TIER = selectedTier
+            profile = RYU_STATE.HUNT_TIER_OPTIONS[selectedTier]
         end
         RYU_STATE.HUNT.SilentAimEnabled = false
         RYU_STATE.HUNT.UpdateStatus(

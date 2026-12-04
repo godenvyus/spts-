@@ -2556,7 +2556,6 @@ elseif RYU_STATE.debloatEnabled then
 end
 
 --// =====================================================================
---// =====================================================================
 --// ANTI-AFK v21.23 - TARGETED VIRTUAL MOUSE INPUT + BACKGROUND SUPPORT
 --// Uses mouse movement instead of F13 (which may not reset Roblox idle state).
 --// All game-targeted virtual input routes remain usable while Roblox is minimized.

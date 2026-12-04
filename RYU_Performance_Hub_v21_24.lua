@@ -707,7 +707,7 @@ RYU_STATE.HUNT = {
 RYU_STATE.HUNT.TierAutoAnchors = {
     [5] = RYU_STATE.HUNT.AutoAnchorCFrame,
     [6] = CFrame.new(740.613, 2677.087, -2845.988)
-        * CFrame.Angles(0, math.rad(-37.569), 0),
+        * CFrame.Angles(0, math.rad(-37.569), 0), -- LOOK: 0.610, 0.000, -0.793
 }
 
 RYU_STATE.disabledEffects = 0
@@ -1778,7 +1778,7 @@ RYU_STATE.uiLabel(
 )
 local huntControlDescription = RYU_STATE.uiLabel(
     RYU_STATE.huntControlRow,
-    "Teleporta para o ponto configurado em Old Runic, fica parado olhando para a frente e repete R. Tambem ativa o seletor automatico de Dumbbell.",
+    "Teleporta para o ponto salvo do tier selecionado (The Bolt ou Primal), mantem o boneco parado e repete R sem alterar a camera. Tambem ativa o seletor automatico de Dumbbell.",
     UDim2.fromOffset(14, 31),
     UDim2.new(1, -275, 0, 32),
     9,
@@ -7952,7 +7952,9 @@ do
     end
 
     local function applyAutoHuntAnchor(character, humanoid, root)
-        local anchor = RYU_STATE.HUNT.AutoAnchorCFrame
+        local selectedTier = math.clamp(math.floor(tonumber(RYU_STATE.HUNT.SelectedTier) or 5), 4, 10)
+        local anchors = RYU_STATE.HUNT.TierAutoAnchors
+        local anchor = (anchors and anchors[selectedTier]) or RYU_STATE.HUNT.AutoAnchorCFrame
         if not anchor or not character or not humanoid or not root then return false end
 
         local positionDelta = (root.Position - anchor.Position).Magnitude
@@ -7975,8 +7977,8 @@ do
     RYU_STATE.HUNT.ApplyFixedAnchor = applyAutoHuntAnchor
 
     local function runStationaryAutoHunt(root, selectedTier, profile)
-        -- Auto Hunt is now a targetless, stationary R loop. No NPC-specific
-        -- Silent Aim, no target teleport, no character pivot, and no MoveTo.
+        -- Auto Hunt is a targetless stationary R loop. No NPC-specific Silent Aim,
+        -- no per-target movement, and no camera adjustment.
         RYU_STATE.HUNT.SilentAimEnabled = false
         RYU_STATE.HUNT.SilentAimTarget = nil
         RYU_STATE.HUNT.SilentAimInputWindowUntil = 0
@@ -7993,14 +7995,14 @@ do
         local candidates = profile and getAliveEntriesForTier(profile.InternalIndex, true) or {}
         if #candidates == 0 then
             if RYU_STATE.HUNT.CacheBuilding then
-                updateHuntStatus("INDEXANDO NPCS • PROCURANDO THE BOLT", profile and profile.Name or "TIER")
+                updateHuntStatus("INDEXANDO NPCS • PROCURANDO " .. tostring(profile and profile.Name or "TIER"), profile and profile.Name or "TIER")
             elseif now >= (RYU_STATE.HUNT.NextCacheRescanAt or 0) then
                 RYU_STATE.HUNT.NextCacheRescanAt = now + 1.5
                 scheduleNpcCacheRescan()
-                updateHuntStatus("ATUALIZANDO NPCS • PROCURANDO THE BOLT", profile and profile.Name or "TIER")
+                updateHuntStatus("ATUALIZANDO NPCS • PROCURANDO " .. tostring(profile and profile.Name or "TIER"), profile and profile.Name or "TIER")
             else
                 updateHuntStatus(
-                    "SEM THE BOLT CARREGADO • NOVA BUSCA EM BREVE",
+                    "SEM " .. tostring(profile and profile.Name or "NPC") .. " CARREGADO • NOVA BUSCA EM BREVE",
                     profile and profile.Name or "TIER " .. tostring(selectedTier)
                 )
             end
@@ -8047,7 +8049,7 @@ do
         local distanceToGroup = (root.Position - groupCenter).Magnitude
         if distanceToGroup > 250 then
             updateHuntStatus(
-                string.format("THE BOLT A %.0f STUDS • VA MANUALMENTE PARA OLD RUNIC", distanceToGroup),
+                string.format("%s A %.0f STUDS • FORA DA AREA DO PONTO FIXO", profile.Name, distanceToGroup),
                 string.format("%s • %d NPCS", profile.Name, validCount)
             )
             return
@@ -8095,8 +8097,8 @@ do
         local questHuntActive = not autoHuntActive and RYU_STATE.HUNT.QuestOwned == true
         if RYU_STATE.cleaned or (not autoHuntActive and not questHuntActive) then return end
 
-        -- Teleport to the fixed Old Runic point before starting the full NPC index.
-        -- Cache construction must never delay the character's return to the spot.
+        -- Teleport to the selected tier's fixed point before starting the full NPC index.
+        -- Cache construction must never delay the character's return to that spot.
         setHuntMouseLock(false)
         if autoHuntActive and not RYU_STATE.pendingReturn and not RYU_STATE.chainRunBusy then
             local earlyCharacter = RYU_STATE.player.Character
@@ -9196,7 +9198,7 @@ keepConnection(RYU_STATE.rFixedFarmButton.MouseButton1Click:Connect(function()
         RYU_STATE.HUNT.NextScanAt = 0
         RYU_STATE.HUNT.NextRPressAt = 0
         RYU_STATE.HUNT.NextAreaTeleportAt = 0
-        RYU_STATE.HUNT.TierAreaAnchorCheckedAt[5] = 0
+        RYU_STATE.HUNT.TierAreaAnchorCheckedAt[selectedTier] = 0
         RYU_STATE.HUNT.TooTough = {}
         RYU_STATE.autoDumbbellEnabled = true
         RYU_STATE.autoAreaFSEnabled = false

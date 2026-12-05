@@ -8090,6 +8090,39 @@ do
         return broughtCount
     end
 
+    -- Independent 0.16s Bring cadence. The main Auto Hunt loop intentionally
+    -- stays at 0.40s so this feature does not increase R/input polling or UI work.
+    task.spawn(function()
+        while not RYU_STATE.cleaned do
+            local bringActive = RYU_STATE.HUNT.Enabled == true
+                and RYU_STATE.HUNT.RStationaryTier5 == true
+                and RYU_STATE.HUNT.BringNpcEnabled == true
+                and not RYU_STATE.pendingReturn
+                and not RYU_STATE.chainRunBusy
+
+            if bringActive then
+                local character = RYU_STATE.player.Character
+                local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+                local root = character and character:FindFirstChild("HumanoidRootPart")
+                if character and humanoid and root and humanoid.Health > 0 then
+                    local selectedTier = getConfiguredAutoHuntTier()
+                    local profile = RYU_STATE.HUNT_TIER_OPTIONS[selectedTier]
+                    local ok, result = pcall(bringNearbyHuntNpcs, root, profile)
+                    if not ok then
+                        RYU_STATE.HUNT.LastBringCount = 0
+                        warn("[RYU HUNT] Bring NPC error:", result)
+                    end
+                else
+                    RYU_STATE.HUNT.LastBringCount = 0
+                end
+                task.wait(0.16)
+            else
+                RYU_STATE.HUNT.LastBringCount = 0
+                task.wait(0.35)
+            end
+        end
+    end)
+
     local function runStationaryAutoHunt(root, selectedTier, profile)
         -- Auto Hunt is a targetless stationary R loop. No NPC-specific Silent Aim,
         -- no per-target movement, and no camera adjustment.
@@ -8106,7 +8139,7 @@ do
         end
 
         local now = os.clock()
-        local broughtCount = bringNearbyHuntNpcs(root, profile)
+        local broughtCount = tonumber(RYU_STATE.HUNT.LastBringCount) or 0
         local candidates = profile and getAliveEntriesForTier(profile.InternalIndex, true) or {}
         if #candidates == 0 then
             if RYU_STATE.HUNT.CacheBuilding then
@@ -9194,6 +9227,7 @@ keepConnection(RYU_STATE.autoHuntButton.MouseButton1Click:Connect(function()
         RYU_STATE.CONFIG.HUNT_SELECTED_TIER = selectedTier
         RYU_STATE.HUNT.RFixedPosition = anchor
         RYU_STATE.HUNT.RFixedInitialized = true
+        RYU_STATE.HUNT.NextBringAt = 0
         local humanoid = character and character:FindFirstChildOfClass("Humanoid")
         if character and humanoid and root and RYU_STATE.HUNT.ApplyFixedAnchor then
             RYU_STATE.HUNT.ApplyFixedAnchor(character, humanoid, root)
@@ -9271,6 +9305,7 @@ keepConnection(RYU_STATE.pullNpcButton.MouseButton1Click:Connect(function()
     RYU_STATE.HUNT.RFixedInitialized = false
     RYU_STATE.HUNT.SelectedTier = nextTier
     RYU_STATE.CONFIG.HUNT_SELECTED_TIER = nextTier
+    RYU_STATE.HUNT.NextBringAt = 0
     if RYU_STATE.HUNT.Target then
         RYU_STATE.HUNT.Target.AutoHuntTracking = false
     end
@@ -9307,6 +9342,7 @@ keepConnection(RYU_STATE.rFixedFarmButton.MouseButton1Click:Connect(function()
         RYU_STATE.CONFIG.HUNT_SELECTED_TIER = selectedTier
         RYU_STATE.HUNT.RFixedPosition = anchor
         RYU_STATE.HUNT.RFixedInitialized = true
+        RYU_STATE.HUNT.NextBringAt = 0
         RYU_STATE.HUNT.Target = nil
         RYU_STATE.HUNT.SilentAimTarget = nil
         RYU_STATE.HUNT.SilentAimInputWindowUntil = 0

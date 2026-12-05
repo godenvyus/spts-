@@ -1591,10 +1591,10 @@ RYU_STATE.chainSelectButton.Position = UDim2.new(1, -14, 0, 49)
 RYU_STATE.chainSelectButton.Size = UDim2.fromOffset(110, 27)
 RYU_STATE.chainSelectButton.TextSize = 9
 
-RYU_STATE.makeControlRow(RYU_STATE.trainPage, 6, "Auto Area BT", "Teleporta para a melhor area BT somente com 1% acima do requisito; continua na Chain anterior ate desbloquear a proxima.", RYU_STATE.autoAreaBTButton)
+RYU_STATE.makeControlRow(RYU_STATE.trainPage, 6, "Auto Area BT", "Teleporta quando o BT passa o requisito da area em um incremento do ultimo digito; continua na Chain anterior ate desbloquear a selecionada.", RYU_STATE.autoAreaBTButton)
 RYU_STATE.makeControlRow(RYU_STATE.trainPage, 7, "Auto Area FS", "Escolhe Rock, Crystal ou God Star conforme FS e desbloqueios.", RYU_STATE.autoAreaFSButton)
 RYU_STATE.makeControlRow(RYU_STATE.trainPage, 8, "Auto Area PSY", "Seleciona a maior area Psychic ja desbloqueada.", RYU_STATE.autoAreaPsyButton)
-RYU_STATE.makeControlRow(RYU_STATE.trainPage, 9, "Death Grind", "O Auto Area BT sempre exige 1% acima do requisito, independentemente deste ajuste.", RYU_STATE.deathGrindButton)
+RYU_STATE.makeControlRow(RYU_STATE.trainPage, 9, "Death Grind", "O Auto Area BT exige um incremento do ultimo digito do requisito, independentemente deste ajuste.", RYU_STATE.deathGrindButton)
 RYU_STATE.makeControlRow(RYU_STATE.trainPage, 10, "Auto Dumbbell", "Equipa o maior dumbbell que seu FS suporta e ativa o treino automaticamente.", RYU_STATE.autoDumbbellButton)
 RYU_STATE.areaFSStatusCard = RYU_STATE.makeCard(RYU_STATE.trainPage, 11, 48)
 RYU_STATE.uiLabel(RYU_STATE.areaFSStatusCard, "FIST STRENGTH PROGRESSION", UDim2.fromOffset(12, 5), UDim2.new(1, -24, 0, 14), 8, RYU_STATE.COLORS.Sub, Enum.Font.GothamBold)
@@ -4747,7 +4747,7 @@ local function updateAreaStatus(statKey, statValue, areaList, lastIndex, activeC
             local chainLevel = activeChainLevel or (areaList[1] and areaList[1].ChainLevel)
             local areaType = chainLevel and ("CHAIN " .. (RYU_STATE.CHAIN_ROMANS[chainLevel] or "?"))
                 or "BT NORMAL"
-            modeLabel = areaType .. " • GATE +1%"
+            modeLabel = areaType .. " • GATE +1 DIGITO"
         end
         statusLabel.Text = string.format(
             "%s [%s]: %s | PROXIMA: %s @ %s",
@@ -4776,9 +4776,9 @@ local function updateAreaStatus(statKey, statValue, areaList, lastIndex, activeC
                 currentName,
                 RYU_STATE.CHAIN_ROMANS[nextChainLevel] or tostring(nextChainLevel),
                 formatBTRequirementValue(
-                nextChainRequirement + getBTOneDigitStep(nextChainRequirement),
-                nextChainRequirement
-            )
+                    nextChainRequirement + getBTOneDigitStep(nextChainRequirement),
+                    nextChainRequirement
+                )
             )
         else
             local currentAreaType = currentChainLevel
@@ -9103,12 +9103,12 @@ keepConnection(RYU_STATE.deathGrindButton.MouseButton1Click:Connect(function()
     RYU_STATE.SMART_TRAINING.DeathGrindEnabled = not RYU_STATE.SMART_TRAINING.DeathGrindEnabled
     RYU_STATE.lastNavigatedBTIndex = 0
     setStatus(
-        RYU_STATE.SMART_TRAINING.DeathGrindEnabled and "DEATH GRIND: TELEPORTE BT CONTINUA EXIGINDO +1%" or "BT SEGURO: TELEPORTE BT EXIGE +1%",
+        RYU_STATE.SMART_TRAINING.DeathGrindEnabled and "DEATH GRIND: AUTO AREA BT EXIGE +1 DIGITO" or "BT SEGURO: AUTO AREA BT EXIGE +1 DIGITO",
         RYU_STATE.SMART_TRAINING.DeathGrindEnabled and RYU_STATE.COLORS.Green or RYU_STATE.COLORS.Amber
     )
     updateAllToggles()
     saveSettings()
-    print("[RYU] Death Grind:", RYU_STATE.SMART_TRAINING.DeathGrindEnabled and "ON (teleport gate fixed at +1%)" or "OFF (teleport gate fixed at +1%)")
+    print("[RYU] Death Grind:", RYU_STATE.SMART_TRAINING.DeathGrindEnabled and "ON (Auto Area BT: +1 last digit)" or "OFF (Auto Area BT: +1 last digit)")
 end))
 
 RYU_STATE.QUEST_PRIORITY_CYCLE = {"AUTO", "BT", "FS", "PSY", "MS", "JF"}
@@ -9959,7 +9959,7 @@ print("[RYU] Weight menu delay:", RYU_STATE.CONFIG.WEIGHT_MENU_OPEN_DELAY, "time
 print("[RYU] MS/JF anchors: dynamically detected treadmill/trampoline; no guessed coordinates")
 print("[RYU] Quest scan interval:", RYU_STATE.CONFIG.QUEST_SCAN_INTERVAL, "seconds")
 print("[RYU] Daily/Weekly claim scan interval:", RYU_STATE.CONFIG.AUTO_CLAIM_SCAN_INTERVAL, "seconds")
-print("[RYU] Death Grind:", RYU_STATE.SMART_TRAINING.DeathGrindEnabled and "ON (Auto Area BT area uses one extra last digit)" or "OFF (Auto Area BT area uses one extra last digit)")
+print("[RYU] Death Grind:", RYU_STATE.SMART_TRAINING.DeathGrindEnabled and "ON (Auto Area BT requires one extra last digit)" or "OFF (Auto Area BT requires one extra last digit)")
 print("[RYU] Quest priority:", RYU_STATE.SMART_TRAINING.QuestPriorityMode)
 print("[RYU] Simultaneous BT + PSY:", RYU_STATE.SMART_TRAINING.QuestCombineBtPsyEnabled)
 print("[RYU] Central manager: RESPAWN > CHAIN > SATH/QUEST/CLAIM > AREA")

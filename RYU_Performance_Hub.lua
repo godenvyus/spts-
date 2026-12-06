@@ -604,6 +604,7 @@ RYU_STATE.areaAnchorRetryAt = {}
 RYU_STATE.areaAnchorCache = {}
 RYU_STATE.lastFSPositionCorrectionAt = 0
 RYU_STATE.lastBTPositionCorrectionAt = 0
+RYU_STATE.lastPsyPositionCorrectionAt = 0
 RYU_STATE.lastAreaDiagnosticAt = {}
 RYU_STATE.questActionBusy = false
 RYU_STATE.questInteractionBusy = false
@@ -4242,12 +4243,12 @@ RYU_STATE.PSY_AREAS = {
     {Name = "Second Lawn", Requirement = 1e9, Position = Vector3.new(-2564, 5501, -438)},
     {Name = "Bridge", Requirement = 1e12, Position = Vector3.new(-2582, 5516, -500)},
     {Name = "Waterfall", Requirement = 1e15, Position = Vector3.new(-2547, 5410, -484)},
-    {Name = "Spirit Lantern", Requirement = 100e15, AnchorNames = {"spiritlantern", "spiritlanternarea"}},
-    {Name = "Yin Yang Lawn", Requirement = 10e18, AnchorNames = {"yinyanglawn", "yinyangarea"}},
-    {Name = "Life Tree", Requirement = 1e21, AnchorNames = {"lifetree", "lifetreearea"}},
-    {Name = "Mind Moai", Requirement = 250e21, AnchorNames = {"mindmoai", "mindmoaiarea"}},
-    {Name = "Spirit Gate", Requirement = 60e24, AnchorNames = {"spiritgate", "spiritgatearea"}},
-    {Name = "Crescent Moon", Requirement = 15e27, AnchorNames = {"crescentmoon", "crescentmoonarea"}},
+    {Name = "Spirit Lantern", Requirement = 100e15, AnchorNames = {"spiritlantern", "spiritlanternarea"}, AnchorRetryInterval = 3},
+    {Name = "Yin Yang Lawn", Requirement = 10e18, EntryRequirement = 10.1e18, AnchorNames = {"yinyanglawn", "yinyangarea", "yinyang"}, AnchorRetryInterval = 3},
+    {Name = "Life Tree", Requirement = 1e21, AnchorNames = {"lifetree", "lifetreearea"}, AnchorRetryInterval = 3},
+    {Name = "Mind Moai", Requirement = 250e21, AnchorNames = {"mindmoai", "mindmoaiarea"}, AnchorRetryInterval = 3},
+    {Name = "Spirit Gate", Requirement = 60e24, AnchorNames = {"spiritgate", "spiritgatearea"}, AnchorRetryInterval = 3},
+    {Name = "Crescent Moon", Requirement = 15e27, AnchorNames = {"crescentmoon", "crescentmoonarea"}, AnchorRetryInterval = 3},
 }
 
 -- Fist Strength areas: requirements/multipliers follow the current SPTS wiki.
@@ -4295,6 +4296,8 @@ end
 local function getAreaEntryRequirement(statKey, area)
     if statKey == "BT" then
         return area.Requirement + getBTOneDigitStep(area.Requirement, area.EntryDecimals)
+    elseif statKey == "PSY" then
+        return area.EntryRequirement or area.Requirement
     end
     return area.Requirement
 end
@@ -4524,7 +4527,8 @@ local function resolveDynamicAreaPosition(area)
     if os.clock() < (RYU_STATE.areaAnchorRetryAt[area.Name] or 0) then
         return nil
     end
-    RYU_STATE.areaAnchorRetryAt[area.Name] = os.clock() + 12
+    local retryInterval = math.max(1, tonumber(area.AnchorRetryInterval) or 12)
+    RYU_STATE.areaAnchorRetryAt[area.Name] = os.clock() + retryInterval
 
     local aliases = area.AnchorNames or {}
     local bestPosition = nil
@@ -4671,8 +4675,17 @@ local function teleportToTrainingArea(statKey, index, area)
             or index ~= bestFSIndex then
             return false
         end
-    elseif not RYU_STATE.autoAreaPsyEnabled then
-        return false
+    elseif statKey == "PSY" then
+        local bestPsyIndex = getBestUnlockedAreaIndex(
+            readPlayerStatValue("PSY") or 0,
+            RYU_STATE.PSY_AREAS,
+            "PSY"
+        )
+        if not RYU_STATE.autoAreaPsyEnabled
+            or RYU_STATE.PSY_AREAS[index] ~= area
+            or index ~= bestPsyIndex then
+            return false
+        end
     end
     if RYU_STATE.player.Character ~= character or humanoid.Health <= 0 or not root.Parent
         or RYU_STATE.AUTOMATION_MANAGER.IsBlocked("AREA") then
@@ -4717,7 +4730,12 @@ local function teleportToTrainingArea(statKey, index, area)
         RYU_STATE.lastNavigatedPsyIndex = index
     end
 
-    print(string.format("[RYU] Auto Area %s -> %s (%s)", statKey, area.Name, formatStatNumber(area.Requirement)))
+    print(string.format(
+        "[RYU] Auto Area %s -> %s (%s)",
+        statKey,
+        area.Name,
+        formatStatNumber(getAreaEntryRequirement(statKey, area))
+    ))
     setStatus("AUTO AREA " .. statKey .. ": " .. area.Name, RYU_STATE.COLORS.Green)
     return true
 end
@@ -4849,12 +4867,27 @@ local function evaluateAutoAreaPsy(statValue)
     if not RYU_STATE.autoAreaPsyEnabled then return end
 
     local bestIndex = getBestUnlockedAreaIndex(statValue, RYU_STATE.PSY_AREAS, "PSY")
-    if bestIndex <= RYU_STATE.lastNavigatedPsyIndex or bestIndex <= 0 then
+    if bestIndex <= 0 then return end
+
+    local targetArea = RYU_STATE.PSY_AREAS[bestIndex]
+    if bestIndex > RYU_STATE.lastNavigatedPsyIndex then
+        teleportToTrainingArea("PSY", bestIndex, targetArea)
         return
     end
 
-    local targetArea = RYU_STATE.PSY_AREAS[bestIndex]
-    teleportToTrainingArea("PSY", bestIndex, targetArea)
+    -- Re-enter the unlocked PSY area after respawn, knockback or displacement.
+    if bestIndex == RYU_STATE.lastNavigatedPsyIndex then
+        local character = RYU_STATE.player.Character
+        local root = character and character:FindFirstChild("HumanoidRootPart")
+        local destination = root and getAreaDestination(targetArea)
+        local distance = root and destination and (root.Position - destination.Position).Magnitude
+        local now = os.clock()
+        if distance and distance > 28
+            and now - (RYU_STATE.lastPsyPositionCorrectionAt or 0) >= 8 then
+            RYU_STATE.lastPsyPositionCorrectionAt = now
+            teleportToTrainingArea("PSY", bestIndex, targetArea)
+        end
+    end
 end
 
 local function evaluateAutoAreaFS(statValue)
@@ -9829,7 +9862,8 @@ RYU_STATE.refreshDashboard = function()
     local psyIndex = getBestUnlockedAreaIndex(psyValue, RYU_STATE.PSY_AREAS, "PSY")
     local psyNext = RYU_STATE.PSY_AREAS[psyIndex + 1]
     if psyNext then
-        local ratio = psyNext.Requirement > 0 and math.clamp(psyValue / psyNext.Requirement, 0, 1) or 0
+        local psyNextRequirement = getAreaEntryRequirement("PSY", psyNext)
+        local ratio = psyNextRequirement > 0 and math.clamp(psyValue / psyNextRequirement, 0, 1) or 0
         RYU_STATE.PSYProgressFill.Size = UDim2.new(ratio, 0, 1, 0)
     else
         RYU_STATE.PSYProgressFill.Size = UDim2.new(1, 0, 1, 0)

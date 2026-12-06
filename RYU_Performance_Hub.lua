@@ -1,5 +1,5 @@
 --// =====================================================================
---// RYU HUB v21.27 - ANTI-AFK BACKGROUND INPUT FIX
+--// RYU HUB v21.28 - SESSION RECOVERY + SPTS 1.21
 --// SMART TRAINING + EDITABLE DELAYS + CENTRAL AUTOMATION MANAGER
 --// Roblox Luau | Real Executor
 --// =====================================================================
@@ -45,6 +45,8 @@ RYU_STATE.AJUSTES = {
 
     -- ESTADOS INICIAIS (depois, o HUD e o arquivo JSON controlam isso)
     AUTO_RESPAWN = false,
+    AUTO_RECONNECT = true,
+    AUTO_EXECUTE = true,
     AUTO_EQUIP = false,
     AUTO_EQUIP_CHAIN = false,
     AUTO_AREA_BT = false,
@@ -130,6 +132,8 @@ RYU_STATE.CONFIG = {
     HUNT_DAMAGE_TEST = RYU_STATE.AJUSTES.HUNT_DANO_TESTE,
     HUNT_SELECTED_TIER = 5,
     AUTO_RESPAWN = RYU_STATE.AJUSTES.AUTO_RESPAWN,
+    AUTO_RECONNECT = RYU_STATE.AJUSTES.AUTO_RECONNECT,
+    AUTO_EXECUTE = RYU_STATE.AJUSTES.AUTO_EXECUTE,
     AUTO_EQUIP = RYU_STATE.AJUSTES.AUTO_EQUIP,
     AUTO_EQUIP_CHAIN = RYU_STATE.AJUSTES.AUTO_EQUIP_CHAIN,
     SELECTED_CHAIN = RYU_STATE.AJUSTES.CHAIN_ESCOLHIDA,
@@ -184,6 +188,7 @@ RYU_STATE.isRbxActive = getExecutorFunction("isrbxactive")
 RYU_STATE.keyPress = getExecutorFunction("keypress")
 local keyRelease = getExecutorFunction("keyrelease")
 RYU_STATE.keyClick = getExecutorFunction("keyclick")
+RYU_STATE.queueOnTeleport = getExecutorFunction("queue_on_teleport")
 RYU_STATE.fireSignal = getExecutorFunction("firesignal")
 RYU_STATE.getConnections = getExecutorFunction("getconnections")
 RYU_STATE.mouseMoveAbs = getExecutorFunction("mousemoveabs")
@@ -220,7 +225,7 @@ RYU_STATE.fireClickDetector = getExecutorFunction("fireclickdetector")
 --// =====================================================================
 
 RYU_STATE.SETTINGS_FILE = "RYU_Performance_Hub_Settings.json"
-RYU_STATE.SETTINGS_VERSION = 18
+RYU_STATE.SETTINGS_VERSION = 19
 RYU_STATE.settingsSaveAvailable = type(RYU_STATE.readFile) == "function"
     and type(RYU_STATE.writeFile) == "function"
 
@@ -273,6 +278,12 @@ if RYU_STATE.savedSettings then
     end
     if type(RYU_STATE.savedSettings.AutoRespawn) == "boolean" then
         RYU_STATE.CONFIG.AUTO_RESPAWN = RYU_STATE.savedSettings.AutoRespawn
+    end
+    if type(RYU_STATE.savedSettings.AutoReconnect) == "boolean" then
+        RYU_STATE.CONFIG.AUTO_RECONNECT = RYU_STATE.savedSettings.AutoReconnect
+    end
+    if type(RYU_STATE.savedSettings.AutoExecute) == "boolean" then
+        RYU_STATE.CONFIG.AUTO_EXECUTE = RYU_STATE.savedSettings.AutoExecute
     end
     if type(RYU_STATE.savedSettings.AutoEquip) == "boolean" then
         RYU_STATE.CONFIG.AUTO_EQUIP = RYU_STATE.savedSettings.AutoEquip
@@ -573,6 +584,8 @@ RYU_STATE.autoInvisibleEnabled = RYU_STATE.CONFIG.AUTO_INVISIBLE
 RYU_STATE.antiAfkEnabled = RYU_STATE.CONFIG.ANTI_AFK
 RYU_STATE.debloatEnabled = RYU_STATE.CONFIG.DEBLOAT
 RYU_STATE.blackoutDebloatEnabled = RYU_STATE.CONFIG.BLACKOUT_DEBLOAT
+RYU_STATE.autoReconnectEnabled = RYU_STATE.CONFIG.AUTO_RECONNECT
+RYU_STATE.autoExecuteEnabled = RYU_STATE.CONFIG.AUTO_EXECUTE
 RYU_STATE.SMART_TRAINING = {
     DeathGrindEnabled = RYU_STATE.CONFIG.DEATH_GRIND,
     QuestPriorityMode = RYU_STATE.CONFIG.QUEST_PRIORITY,
@@ -594,6 +607,8 @@ RYU_STATE.invisibleCharacterDone = nil
 RYU_STATE.invisibleScheduleSerial = 0
 RYU_STATE.antiAfkBusy = false
 RYU_STATE.chainRunBusy = false
+RYU_STATE.BODY_TOOL_SWITCH = {LastFamily = nil, LastAt = 0, Delay = 2.0}
+RYU_STATE.forceDumbbellReselect = false
 RYU_STATE.autoChainReadyCharacter = nil
 RYU_STATE.autoChainReadyLevel = nil
 RYU_STATE.chainSelectionReady = true -- Until the selected Chain is unlocked, use normal BT areas.
@@ -819,6 +834,8 @@ local function saveSettings()
         QuestCombineBtPsy = RYU_STATE.SMART_TRAINING.QuestCombineBtPsyEnabled,
         AutoHunt = RYU_STATE.autoHuntEnabled,
         AutoDumbbell = RYU_STATE.autoDumbbellEnabled,
+        AutoReconnect = RYU_STATE.autoReconnectEnabled,
+        AutoExecute = RYU_STATE.autoExecuteEnabled,
         HuntSmartPull = RYU_STATE.huntSmartPullEnabled,
         HuntDamageTest = false,
         HuntTier = RYU_STATE.HUNT and RYU_STATE.HUNT.SelectedTier or 5,
@@ -879,6 +896,61 @@ local function saveSettings()
     RYU_STATE.persistenceStatus = "SAVED"
     print("[RYU] Settings saved to", RYU_STATE.SETTINGS_FILE)
     return true
+end
+
+--// =====================================================================
+--// AUTO EXECUTE • REAL TELEPORT QUEUE
+--// A fila valida o estado salvo antes de recarregar o arquivo permanente.
+--// =====================================================================
+
+RYU_STATE.AUTO_EXECUTE_SOURCE = [=[
+local enabled = false
+pcall(function()
+    if type(readfile) ~= "function" then return end
+    local raw = readfile("RYU_Performance_Hub_Settings.json")
+    local saved = game:GetService("HttpService"):JSONDecode(raw)
+    enabled = type(saved) == "table" and saved.AutoExecute == true
+end)
+if not enabled then return end
+
+local url = "https://raw.githubusercontent.com/godenvyus/spts-/main/RYU_Performance_Hub.lua"
+local ok, err = pcall(function()
+    local source = game:HttpGet(url)
+    local execute = loadstring(source)
+    if type(execute) ~= "function" then
+        error("loadstring nao retornou uma funcao")
+    end
+    execute()
+end)
+if not ok then
+    warn("[RYU AUTO EXECUTE] Falha ao recarregar o Hub:", err)
+end
+]=]
+
+local function armAutoExecuteQueue()
+    if not RYU_STATE.autoExecuteEnabled then return false end
+    if not RYU_STATE.settingsSaveAvailable then
+        warn("[RYU AUTO EXECUTE] readfile/writefile indisponiveis.")
+        return false
+    end
+    if type(RYU_STATE.queueOnTeleport) ~= "function" then
+        warn("[RYU AUTO EXECUTE] queue_on_teleport indisponivel neste executor.")
+        return false
+    end
+
+    local ok, err = pcall(RYU_STATE.queueOnTeleport, RYU_STATE.AUTO_EXECUTE_SOURCE)
+    if not ok then
+        warn("[RYU AUTO EXECUTE] Nao foi possivel armar a fila:", err)
+        return false
+    end
+    print("[RYU AUTO EXECUTE] Fila armada para o proximo teleporte.")
+    return true
+end
+
+-- Atualiza o JSON antes de a fila consultar AutoExecute apos o teleporte.
+saveSettings()
+if RYU_STATE.autoExecuteEnabled then
+    task.defer(armAutoExecuteQueue)
 end
 
 --// =====================================================================
@@ -1682,11 +1754,13 @@ RYU_STATE.antiAfkButton = RYU_STATE.makeControlButton("ANTI-AFK: ON", RYU_STATE.
 RYU_STATE.performanceModeButton = RYU_STATE.makeControlButton("DEBLOAT + TELA PRETA: OFF", RYU_STATE.systemPage)
 RYU_STATE.makeControlRow(RYU_STATE.systemPage, 2, "Anti-AFK", "Move o mouse virtual dentro do Roblox, inclusive minimizado; watchdog + Player.Idled.", RYU_STATE.antiAfkButton)
 RYU_STATE.makeControlRow(RYU_STATE.systemPage, 3, "Debloat + Tela Preta", "Desativa efeitos visuais locais e mostra a camada preta RYU.", RYU_STATE.performanceModeButton)
-RYU_STATE.systemInfoCard = RYU_STATE.makeCard(RYU_STATE.systemPage, 4, 128)
+RYU_STATE.systemInfoCard = RYU_STATE.makeCard(RYU_STATE.systemPage, 4, 158)
 RYU_STATE.uiLabel(RYU_STATE.systemInfoCard, "CONFIGURACOES SALVAS", UDim2.fromOffset(14, 9), UDim2.new(1, -28, 0, 17), 9, RYU_STATE.COLORS.Sub, Enum.Font.GothamBold)
 RYU_STATE.persistenceLabel = RYU_STATE.uiLabel(RYU_STATE.systemInfoCard, "STATUS: " .. tostring(RYU_STATE.persistenceStatus or "READY"), UDim2.fromOffset(14, 32), UDim2.new(1, -28, 0, 16), 10, RYU_STATE.COLORS.Text, Enum.Font.GothamBold)
 RYU_STATE.uiLabel(RYU_STATE.systemInfoCard, "As opcoes ON/OFF e a Chain escolhida ficam no JSON do Real.", UDim2.fromOffset(14, 53), UDim2.new(1, -28, 0, 26), 9, RYU_STATE.COLORS.Sub, Enum.Font.GothamMedium).TextWrapped = true
 RYU_STATE.antiAfkStatusLabel = RYU_STATE.uiLabel(RYU_STATE.systemInfoCard, "ANTI-AFK: AGUARDANDO", UDim2.fromOffset(14, 91), UDim2.new(1, -28, 0, 17), 9, RYU_STATE.COLORS.Text, Enum.Font.GothamBold)
+RYU_STATE.autoReconnectStatusLabel = RYU_STATE.uiLabel(RYU_STATE.systemInfoCard, "AUTO RECONNECT: ON", UDim2.fromOffset(14, 111), UDim2.new(1, -28, 0, 15), 8, RYU_STATE.COLORS.Text, Enum.Font.GothamBold)
+RYU_STATE.autoExecuteStatusLabel = RYU_STATE.uiLabel(RYU_STATE.systemInfoCard, "AUTO EXECUTE: ON", UDim2.fromOffset(14, 130), UDim2.new(1, -28, 0, 15), 8, RYU_STATE.COLORS.Text, Enum.Font.GothamBold)
 
 -- Editable timing controls are visible in the HUD; no source editing is required.
 RYU_STATE.makeDelayControl = function(parent, order, title, description, configKey, minimum, maximum)
@@ -1762,6 +1836,29 @@ RYU_STATE.makeDelayControl(RYU_STATE.systemPage, 45, "Teste de dano rapido", "Te
 RYU_STATE.makeDelayControl(RYU_STATE.systemPage, 46, "Teste de dano completo", "Tempo limite total do teste de dano.", "HUNT_DAMAGE_TEST_FULL", 1, 30)
 RYU_STATE.makeDelayControl(RYU_STATE.systemPage, 47, "Aproximar NPC", "Intervalo entre comandos de caminhada ate o alvo.", "HUNT_APPROACH_INTERVAL", 0.25, 10)
 RYU_STATE.makeDelayControl(RYU_STATE.systemPage, 48, "Puxar NPC", "Intervalo entre tentativas de Smart Pull.", "HUNT_PULL_INTERVAL", 0.25, 10)
+
+RYU_STATE.recoverySection = RYU_STATE.makeSection(
+    RYU_STATE.systemPage,
+    "RECUPERACAO DE SESSAO",
+    "Reconexao do Roblox e retomada do RYU depois de um teleporte.",
+    60
+)
+RYU_STATE.autoReconnectButton = RYU_STATE.makeControlButton("AUTO RECONNECT: ON", RYU_STATE.systemPage)
+RYU_STATE.autoExecuteButton = RYU_STATE.makeControlButton("AUTO EXECUTE: ON", RYU_STATE.systemPage)
+RYU_STATE.makeControlRow(
+    RYU_STATE.systemPage,
+    61,
+    "Auto Reconnect",
+    "Aciona o botao Reconnect do prompt nativo se o cliente continuar aberto.",
+    RYU_STATE.autoReconnectButton
+)
+RYU_STATE.makeControlRow(
+    RYU_STATE.systemPage,
+    62,
+    "Auto Execute",
+    "Recarrega o RYU via fila do Real depois de um teleporte; nao relanca um cliente fechado.",
+    RYU_STATE.autoExecuteButton
+)
 
 -- Hunt page
 RYU_STATE.huntPage = RYU_STATE.makePage("HUNT")
@@ -2079,6 +2176,14 @@ local function updateAllToggles()
     RYU_STATE.pullNpcButton.BackgroundColor3 = RYU_STATE.COLORS.Green
     refreshToggle(RYU_STATE.performanceModeButton, "DEBLOAT + TELA PRETA", RYU_STATE.blackoutDebloatEnabled)
     refreshToggle(RYU_STATE.deathGrindButton, "DEATH GRIND", RYU_STATE.SMART_TRAINING.DeathGrindEnabled)
+    refreshToggle(RYU_STATE.autoReconnectButton, "AUTO RECONNECT", RYU_STATE.autoReconnectEnabled)
+    refreshToggle(RYU_STATE.autoExecuteButton, "AUTO EXECUTE", RYU_STATE.autoExecuteEnabled)
+    if RYU_STATE.autoReconnectStatusLabel then
+        RYU_STATE.autoReconnectStatusLabel.Text = "AUTO RECONNECT: " .. (RYU_STATE.autoReconnectEnabled and "ON" or "OFF")
+    end
+    if RYU_STATE.autoExecuteStatusLabel then
+        RYU_STATE.autoExecuteStatusLabel.Text = "AUTO EXECUTE: " .. (RYU_STATE.autoExecuteEnabled and "ON" or "OFF")
+    end
 
     local priorityLabels = {
         AUTO = "AUTO", BT = "BODY TOUGHNESS", FS = "FIST STRENGTH",
@@ -2591,7 +2696,7 @@ elseif RYU_STATE.debloatEnabled then
 end
 
 --// =====================================================================
---// ANTI-AFK v21.27 - TARGETED VIRTUAL MOUSE INPUT + BACKGROUND SUPPORT
+--// ANTI-AFK v21.28 - TARGETED VIRTUAL MOUSE INPUT + BACKGROUND SUPPORT
 --// Uses mouse movement instead of F13 (which may not reset Roblox idle state).
 --// All game-targeted virtual input routes remain usable while Roblox is minimized.
 --// =====================================================================
@@ -3251,6 +3356,31 @@ local function isGuiTreeVisible(object)
     return true
 end
 
+
+-- SPTS 1.21: Body Chain e Dumbbell precisam de 2s entre familias de treino.
+local function waitForBodyToolSwitch(nextFamily, character)
+    local state = RYU_STATE.BODY_TOOL_SWITCH
+    local previous = state and state.LastFamily
+    if not previous or previous == nextFamily then return true end
+
+    local remaining = (tonumber(state.Delay) or 2.0)
+        - (os.clock() - (tonumber(state.LastAt) or 0))
+    while remaining > 0 do
+        if RYU_STATE.cleaned or RYU_STATE.player.Character ~= character then return false end
+        if nextFamily == "CHAIN" and not RYU_STATE.autoEquipChainEnabled then return false end
+        if nextFamily == "DUMBBELL" and not RYU_STATE.autoDumbbellEnabled then return false end
+        task.wait(math.min(0.10, remaining))
+        remaining = (tonumber(state.Delay) or 2.0)
+            - (os.clock() - (tonumber(state.LastAt) or 0))
+    end
+    return true
+end
+
+local function markBodyToolFamily(family)
+    RYU_STATE.BODY_TOOL_SWITCH.LastFamily = family
+    RYU_STATE.BODY_TOOL_SWITCH.LastAt = os.clock()
+end
+
 -- Short-lived hierarchy snapshots avoid rebuilding large descendant arrays
 -- for each stat/quest lookup. Instance properties (Text/Value) are still read live.
 RYU_STATE.descendantSnapshotCache = setmetatable({}, {__mode = "k"})
@@ -3329,6 +3459,73 @@ local function getGameGuiRoots()
     end
 
     return roots
+end
+
+--// Detecta somente o prompt nativo de conexao do Roblox e seu botao de retry.
+local function findReconnectActionButton()
+    local coreGui
+    local ok = pcall(function()
+        coreGui = game:GetService("CoreGui")
+    end)
+    if not ok or not coreGui then return nil, nil end
+
+    local promptGui = coreGui:FindFirstChild("RobloxPromptGui")
+    local overlay = promptGui and promptGui:FindFirstChild("promptOverlay")
+    if not overlay or not overlay:IsA("GuiObject") or not isGuiTreeVisible(overlay) then
+        return nil, nil
+    end
+
+    local context = string.lower(collectGuiText(overlay))
+    local isConnectionPrompt = context:find("disconnect", 1, true)
+        or context:find("connection", 1, true)
+        or context:find("reconnect", 1, true)
+        or context:find("desconect", 1, true)
+        or context:find("conex", 1, true)
+    if not isConnectionPrompt then return nil, context end
+
+    for _, item in ipairs(RYU_STATE.getCachedDescendants(overlay, 0.20)) do
+        if (item:IsA("TextButton") or item:IsA("ImageButton")) and isGuiVisible(item) then
+            local text = string.lower(collectGuiText(item))
+            local name = string.lower(item.Name or "")
+            local retry = text:find("reconnect", 1, true)
+                or text:find("reconectar", 1, true)
+                or text:find("try again", 1, true)
+                or text:find("tentar novamente", 1, true)
+                or text:find("retry", 1, true)
+                or name:find("reconnect", 1, true)
+                or name:find("reconectar", 1, true)
+            local leave = text:find("leave", 1, true)
+                or text:find("sair", 1, true)
+                or text:find("cancel", 1, true)
+                or text:find("cancelar", 1, true)
+
+            local active, interactable = true, true
+            pcall(function() active = item.Active end)
+            pcall(function() interactable = item.Interactable end)
+            if retry and not leave and active and interactable then
+                return item, text
+            end
+        end
+    end
+    return nil, context
+end
+
+local function activateReconnectButton(button)
+    if not button or not button.Parent then return false, "botao removido" end
+
+    if type(RYU_STATE.fireSignal) == "function" then
+        for _, signalName in ipairs({"Activated", "MouseButton1Click"}) do
+            local okSignal, signal = pcall(function() return button[signalName] end)
+            if okSignal and signal then
+                local fired = pcall(RYU_STATE.fireSignal, signal)
+                if fired then return true, "firesignal/" .. signalName end
+            end
+        end
+    end
+
+    local okActivate, err = pcall(function() button:Activate() end)
+    if okActivate then return true, "GuiButton:Activate" end
+    return false, tostring(err)
 end
 
 --// Chain picker can be rendered as a BillboardGui/SurfaceGui attached to
@@ -3872,6 +4069,10 @@ local function runAutoChainAfterReturn(character)
     if RYU_STATE.cleaned or not RYU_STATE.autoEquipChainEnabled
         or RYU_STATE.player.Character ~= character or humanoid.Health <= 0 then
         return false, nil, "cancelado antes de equipar BTWeight"
+    end
+
+    if not waitForBodyToolSwitch("CHAIN", character) then
+        return false, nil, "troca para Chain cancelada durante cooldown de 2s"
     end
 
     local selectedLevel = math.clamp(tonumber(RYU_STATE.selectedChainLevel) or 1, 1, 4)
@@ -6856,6 +7057,11 @@ do
             print("[RYU DUMBBELL] FS atualizado: " .. formatStatNumber(cachedFSValue)
                 .. " | proxima leitura em 300 segundos")
         end
+        if RYU_STATE.forceDumbbellReselect then
+            selectedRank = nil
+            RYU_STATE.forceDumbbellReselect = false
+        end
+
         local currentFS = cachedFSValue
 
         local desiredRank = getBestEligibleRank(currentFS)
@@ -6867,11 +7073,13 @@ do
 
         if selectedRank ~= desiredRank then
             if os.clock() < nextMenuRetryAt then return end
+            if not waitForBodyToolSwitch("DUMBBELL", character) then return end
             setDumbbellStatus("SELECIONANDO WEIGHT " .. romanRanks[desiredRank]
                 .. " • FS " .. formatStatNumber(currentFS), false)
             local selected, reason = selectDumbbellRank(character, humanoid, desiredRank)
             if selected then
                 selectedRank = desiredRank
+                markBodyToolFamily("DUMBBELL")
                 setDumbbellStatus(buildDumbbellStatus(currentFS, selectedRank), true)
                 print("[RYU DUMBBELL] Selecao confirmada: Weight " .. romanRanks[selectedRank]
                     .. " | FS=" .. formatStatNumber(currentFS))
@@ -8802,6 +9010,10 @@ local function processReturn(record, deadCharacter)
                                 RYU_STATE.chainSelectionReady = true
                                 RYU_STATE.autoChainReadyCharacter = character
                                 RYU_STATE.autoChainReadyLevel = RYU_STATE.selectedChainLevel
+                                markBodyToolFamily("CHAIN")
+                                if RYU_STATE.autoDumbbellEnabled then
+                                    RYU_STATE.forceDumbbellReselect = true
+                                end
                                 setStatus("POSICAO + " .. tostring(chainName) .. " EQUIPADA", RYU_STATE.COLORS.Green)
                                 print("[RYU CHAIN] Sequencia concluida:", tostring(reason))
                             else
@@ -8969,6 +9181,64 @@ local function blockCompetingToggleDuringHunt()
     updateAllToggles()
     return true
 end
+
+keepConnection(RYU_STATE.autoReconnectButton.MouseButton1Click:Connect(function()
+    if ignoreClickAfterWindowDrag() then return end
+    RYU_STATE.autoReconnectEnabled = not RYU_STATE.autoReconnectEnabled
+    saveSettings()
+    updateAllToggles()
+    setStatus(
+        RYU_STATE.autoReconnectEnabled and "AUTO RECONNECT ATIVADO" or "AUTO RECONNECT DESATIVADO",
+        RYU_STATE.autoReconnectEnabled and RYU_STATE.COLORS.Green or RYU_STATE.COLORS.Sub
+    )
+end))
+
+keepConnection(RYU_STATE.autoExecuteButton.MouseButton1Click:Connect(function()
+    if ignoreClickAfterWindowDrag() then return end
+    local nextEnabled = not RYU_STATE.autoExecuteEnabled
+    if nextEnabled and (not RYU_STATE.settingsSaveAvailable
+        or type(RYU_STATE.queueOnTeleport) ~= "function") then
+        setStatus("AUTO EXECUTE INDISPONIVEL • REAL QUEUE/JSON AUSENTE", RYU_STATE.COLORS.Amber)
+        updateAllToggles()
+        return
+    end
+
+    RYU_STATE.autoExecuteEnabled = nextEnabled
+    saveSettings()
+    if RYU_STATE.autoExecuteEnabled then
+        local armed = armAutoExecuteQueue()
+        setStatus(
+            armed and "AUTO EXECUTE ARMADO PARA O PROXIMO TELEPORTE"
+                or "AUTO EXECUTE: NAO FOI POSSIVEL ARMAR A FILA",
+            armed and RYU_STATE.COLORS.Green or RYU_STATE.COLORS.Amber
+        )
+    else
+        setStatus("AUTO EXECUTE DESATIVADO • FILA ANTIGA SERA IGNORADA", RYU_STATE.COLORS.Sub)
+    end
+    updateAllToggles()
+end))
+
+-- Aciona somente o botao nativo de retry em uma tela de conexao; nunca
+-- tenta dispensar telas de banimento, kick ou prompts sem um botao de retry.
+task.spawn(function()
+    local nextScanAt, lastClickAt = 0, 0
+    while not RYU_STATE.cleaned do
+        if RYU_STATE.autoReconnectEnabled and os.clock() >= nextScanAt then
+            nextScanAt = os.clock() + 1.0
+            local button, promptText = findReconnectActionButton()
+            if button and os.clock() - lastClickAt >= 8.0 then
+                local clicked, method = activateReconnectButton(button)
+                lastClickAt = os.clock()
+                if clicked then
+                    print("[RYU AUTO RECONNECT] Botao oficial acionado:", method, promptText)
+                else
+                    warn("[RYU AUTO RECONNECT] Falha ao acionar botao:", method)
+                end
+            end
+        end
+        task.wait(0.35)
+    end
+end)
 
 keepConnection(RYU_STATE.respawnButton.MouseButton1Click:Connect(function()
     if blockCompetingToggleDuringHunt() then return end
@@ -10013,6 +10283,8 @@ print("[RYU] Dumbbell selector: Fist Training2/Fist Training EquipTool -> GUI sc
 print("[RYU] R Stationary tiers 5-6:", RYU_STATE.HUNT.RStationaryTier5, "| selected:", RYU_STATE.HUNT.SelectedTier)
 print("[RYU] Bring NPC:", RYU_STATE.HUNT.BringNpcEnabled, "| only selected:", RYU_STATE.HUNT.BringOnlySelected, "| range: 800 | max: 8 | interval: 0.16s")
 print("[RYU] Auto Respawn:", RYU_STATE.enabled)
+print("[RYU] Auto Reconnect:", RYU_STATE.autoReconnectEnabled)
+print("[RYU] Auto Execute:", RYU_STATE.autoExecuteEnabled, "| Real queue_on_teleport:", type(RYU_STATE.queueOnTeleport) == "function")
 print("[RYU] Auto Equip:", RYU_STATE.autoEquipEnabled)
 print("[RYU] Auto Equip Chain:", RYU_STATE.autoEquipChainEnabled)
 print("[RYU] Auto Area BT:", RYU_STATE.autoAreaBTEnabled)

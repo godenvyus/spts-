@@ -9956,8 +9956,11 @@ end))
 -- Its state is saved in the same persistent JSON settings file.
 
 --// =====================================================================
+--// =====================================================================
 --// WINDOW DRAG - WORST GHOST-DRAG MODEL
---// Start on the main card, ignore real controls, move a ghost, then settle the card.
+--// Match the supplied WORST behavior: press arms, ghost moves after 6px,
+--// the real card eases into place on release. RYU's Header is a separate
+--// Active GuiObject, so its InputBegan must be wired as well as the Window.
 RYU_STATE.draggingArmed = false
 RYU_STATE.draggingActive = false
 RYU_STATE.dragStart = nil
@@ -9966,8 +9969,7 @@ RYU_STATE.dragTarget = nil
 RYU_STATE.dragStartedAt = nil
 RYU_STATE.dragGestureConsumed = false
 
--- The old transparent header button sat above the title bar and could capture
--- pointer input. Dragging now starts on the main window, like WORST.
+-- The old transparent overlay is disabled so it cannot steal the pointer.
 if RYU_STATE.headerDragHandle then
     RYU_STATE.headerDragHandle.Active = false
     RYU_STATE.headerDragHandle.Visible = false
@@ -9999,12 +10001,14 @@ local function isWindowControlAt(position)
     return false
 end
 
-keepConnection(RYU_STATE.window.InputBegan:Connect(function(input)
+local function beginWindowDrag(input)
+    if RYU_STATE.draggingArmed then return end
     if input.UserInputType ~= Enum.UserInputType.MouseButton1
         and input.UserInputType ~= Enum.UserInputType.Touch then
         return
     end
     if RYU_STATE.cleaned or not RYU_STATE.window.Visible then return end
+    -- Controls keep their normal click behavior; only empty HUD surface can drag.
     if isWindowControlAt(input.Position) then return end
 
     RYU_STATE.draggingArmed = true
@@ -10017,13 +10021,20 @@ keepConnection(RYU_STATE.window.InputBegan:Connect(function(input)
     RYU_STATE.dragStartCenter = Vector2.new(center.X, center.Y)
     RYU_STATE.dragTarget = clampWindowCenter(RYU_STATE.dragStartCenter)
 
+    -- WORST's card starts centered in offsets; RYU can start in Scale units.
+    -- Normalize the ghost to the real screen-space center to avoid a jump.
     RYU_STATE.dragGhost.Size = RYU_STATE.window.Size
-    RYU_STATE.dragGhost.Position = RYU_STATE.window.Position
+    RYU_STATE.dragGhost.Position = UDim2.fromOffset(center.X, center.Y)
     RYU_STATE.dragGhostScale.Scale = RYU_STATE.windowScale.Scale
     RYU_STATE.dragGhost.BackgroundTransparency = 1
     RYU_STATE.dragGhostStroke.Transparency = 1
     RYU_STATE.dragGhost.Visible = false
-end))
+end
+
+-- WORST listens on its card. RYU also needs Header because Header.Active=true
+-- makes it the input receiver when the user grabs the title bar.
+keepConnection(RYU_STATE.window.InputBegan:Connect(beginWindowDrag))
+keepConnection(RYU_STATE.header.InputBegan:Connect(beginWindowDrag))
 
 keepConnection(RYU_STATE.UserInputService.InputChanged:Connect(function(input)
     if not RYU_STATE.draggingArmed then return end
@@ -10043,8 +10054,9 @@ keepConnection(RYU_STATE.UserInputService.InputChanged:Connect(function(input)
 
     if not RYU_STATE.dragGhost.Visible then
         RYU_STATE.dragGhost.Visible = true
-        RYU_STATE.dragGhost.BackgroundTransparency = 0.94
-        RYU_STATE.dragGhostStroke.Transparency = 0.10
+        RYU_STATE.uiTween(RYU_STATE.dragGhost, {BackgroundTransparency = 0.94}, 0.15)
+        RYU_STATE.uiTween(RYU_STATE.dragGhostStroke, {Transparency = 0.10}, 0.15)
+        RYU_STATE.uiTween(RYU_STATE.window, {BackgroundColor3 = Color3.fromRGB(14, 14, 14)}, 0.15)
     end
 end))
 
@@ -10068,16 +10080,23 @@ keepConnection(RYU_STATE.UserInputService.InputEnded:Connect(function(input)
         target = clampWindowCenter(target)
         RYU_STATE.uiTween(
             RYU_STATE.window,
-            {Position = UDim2.fromOffset(target.X, target.Y)},
+            {
+                Position = UDim2.fromOffset(target.X, target.Y),
+                BackgroundColor3 = RYU_STATE.COLORS.Background,
+            },
             0.35,
             Enum.EasingStyle.Quint,
             Enum.EasingDirection.Out
         )
-        task.delay(0.36, function()
+        RYU_STATE.uiTween(RYU_STATE.dragGhost, {BackgroundTransparency = 1}, 0.30)
+        RYU_STATE.uiTween(RYU_STATE.dragGhostStroke, {Transparency = 1}, 0.30)
+        task.delay(0.32, function()
             if RYU_STATE.cleaned or not RYU_STATE.dragGhost then return end
-            RYU_STATE.dragGhost.Visible = false
-            RYU_STATE.dragGhost.BackgroundTransparency = 1
-            RYU_STATE.dragGhostStroke.Transparency = 1
+            if not RYU_STATE.draggingActive then
+                RYU_STATE.dragGhost.Visible = false
+                RYU_STATE.dragGhost.BackgroundTransparency = 1
+                RYU_STATE.dragGhostStroke.Transparency = 1
+            end
         end)
         task.delay(0.14, function()
             RYU_STATE.dragGestureConsumed = false
@@ -10086,10 +10105,11 @@ keepConnection(RYU_STATE.UserInputService.InputEnded:Connect(function(input)
         RYU_STATE.dragGhost.Visible = false
         RYU_STATE.dragGhost.BackgroundTransparency = 1
         RYU_STATE.dragGhostStroke.Transparency = 1
+        RYU_STATE.window.BackgroundColor3 = RYU_STATE.COLORS.Background
     end
 end))
 
--- Recover the drag state if the client loses focus before InputEnded arrives.
+-- Recover cleanly if the Roblox window loses focus before InputEnded arrives.
 keepConnection(RYU_STATE.UserInputService.WindowFocusReleased:Connect(function()
     if not RYU_STATE.draggingArmed then return end
     RYU_STATE.draggingArmed = false
@@ -10098,7 +10118,11 @@ keepConnection(RYU_STATE.UserInputService.WindowFocusReleased:Connect(function()
     RYU_STATE.dragStart = nil
     RYU_STATE.dragStartCenter = nil
     RYU_STATE.dragTarget = nil
+    RYU_STATE.dragGestureConsumed = false
     RYU_STATE.dragGhost.Visible = false
+    RYU_STATE.dragGhost.BackgroundTransparency = 1
+    RYU_STATE.dragGhostStroke.Transparency = 1
+    RYU_STATE.window.BackgroundColor3 = RYU_STATE.COLORS.Background
 end))
 
 --// CENTRAL MANAGER STATUS REFRESH

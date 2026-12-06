@@ -1877,7 +1877,7 @@ RYU_STATE.huntPage = RYU_STATE.makePage("HUNT")
 RYU_STATE.makeSection(
     RYU_STATE.huntPage,
     "NPC HUNT",
-    "TELEPORTE FIXO • TIERS 5–6 • R AUTOMATICO SEM MOVER A CAMERA.",
+    "TELEPORTE FIXO • TIERS 5–7 • R AUTOMATICO SEM MOVER A CAMERA.",
     1
 )
 RYU_STATE.autoHuntButton = RYU_STATE.makeControlButton("AUTO HUNT: OFF", RYU_STATE.huntPage)
@@ -1898,7 +1898,7 @@ RYU_STATE.uiLabel(
 )
 local huntControlDescription = RYU_STATE.uiLabel(
     RYU_STATE.huntControlRow,
-    "Teleporta para o ponto salvo do tier selecionado (The Bolt ou Primal), mantem o boneco parado e repete R sem alterar a camera. Tambem ativa o seletor automatico de Dumbbell.",
+    "Teleporta para o ponto salvo do tier selecionado (The Bolt, Primal ou Rogue), mantem o boneco parado e repete R sem alterar a camera. Tambem ativa o seletor automatico de Dumbbell.",
     UDim2.fromOffset(14, 31),
     UDim2.new(1, -275, 0, 32),
     9,
@@ -9795,6 +9795,22 @@ end))
 keepConnection(RYU_STATE.rFixedFarmButton.MouseButton1Click:Connect(function()
     if ignoreClickAfterWindowDrag() then return end
 
+    -- Auto R is part of the stationary Auto Hunt mode, not an independent attack.
+    -- While Hunt is running this button is an ON indicator; Auto Hunt turns both off.
+    if RYU_STATE.HUNT.Enabled == true then
+        local selectedTier = getConfiguredAutoHuntTier()
+        RYU_STATE.HUNT.RStationaryTier5 = true
+        RYU_STATE.HUNT.SelectedTier = selectedTier
+        RYU_STATE.HUNT.RFixedPosition = getConfiguredAutoHuntAnchor(selectedTier)
+        RYU_STATE.HUNT.RFixedInitialized = true
+        updateAllToggles()
+        RYU_STATE.HUNT.UpdateStatus(
+            "AUTO R ATIVO • CONTROLADO PELO AUTO HUNT",
+            RYU_STATE.HUNT_TIER_OPTIONS[selectedTier].Name .. " • TIER " .. tostring(selectedTier)
+        )
+        return
+    end
+
     local nextEnabled = not RYU_STATE.HUNT.RStationaryTier5
     if nextEnabled then
         if not RYU_STATE.autoHuntEnabled then
@@ -10409,7 +10425,7 @@ print("[RYU] Auto Hunt (R only):", RYU_STATE.autoHuntEnabled)
 print("[RYU] Auto Hunt HUD: runtime HUNT.Enabled + selected profile; Auto R reflects FixedRAutoFire.")
 print("[RYU] Auto Dumbbell v21.21 (slot 6 stays equipped; FS check every 300s):", RYU_STATE.autoDumbbellEnabled)
 print("[RYU] Dumbbell selector: Fist Training2/Fist Training EquipTool -> GUI scan/click -> verified slot-6 fallback")
-print("[RYU] R Stationary tiers 5-6:", RYU_STATE.HUNT.RStationaryTier5, "| selected:", RYU_STATE.HUNT.SelectedTier)
+print("[RYU] R Stationary tiers 5-7:", RYU_STATE.HUNT.RStationaryTier5, "| selected:", RYU_STATE.HUNT.SelectedTier)
 print("[RYU] Bring NPC:", RYU_STATE.HUNT.BringNpcEnabled, "| only selected:", RYU_STATE.HUNT.BringOnlySelected, "| range: 800 | max: 8 | interval: 0.16s")
 print("[RYU] Auto Respawn:", RYU_STATE.enabled)
 print("[RYU] Auto Reconnect:", RYU_STATE.autoReconnectEnabled)

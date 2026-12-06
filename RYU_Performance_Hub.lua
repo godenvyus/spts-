@@ -1,5 +1,5 @@
 --// =====================================================================
---// RYU HUB v21.28 - SESSION RECOVERY + SPTS 1.21
+--// RYU HUB v21.29 - AUTO HUNT R INPUT FIX
 --// SMART TRAINING + EDITABLE DELAYS + CENTRAL AUTOMATION MANAGER
 --// Roblox Luau | Real Executor
 --// =====================================================================
@@ -647,7 +647,7 @@ RYU_STATE.HUNT_TIER_OPTIONS = {
     [4] = {Name = "SCARFACE", Area = "Storm Island", InternalIndex = 4, AreaKey = "stormisland"},
     [5] = {Name = "THE BOLT", Area = "Old Runic", InternalIndex = 5, AreaKey = "oldrunic", FixedRAutoFire = true},
     [6] = {Name = "PRIMAL", Area = "Sky Hideout", InternalIndex = 6, AreaKey = "skyhideout", FixedRAutoFire = true},
-    [7] = {Name = "ROGUE", Area = "Fire and Ice", InternalIndex = 7, AreaKey = "fireandice"},
+    [7] = {Name = "ROGUE", Area = "Fire and Ice", InternalIndex = 7, AreaKey = "fireandice", FixedRAutoFire = true},
     [8] = {Name = "SLAYER", Area = "Fire and Ice", InternalIndex = 8, AreaKey = "fireandice"},
     [9] = {Name = "CHAMPION", Area = "Volcano", InternalIndex = 10, AreaKey = "volcano"},
     [10] = {Name = "OVERLORD", Area = "Volcano", InternalIndex = 11, AreaKey = "volcano"},
@@ -1982,7 +1982,10 @@ RYU_STATE.dragGestureConsumed = false
 RYU_STATE.dragGestureSerial = 0
 
 local function ignoreClickAfterWindowDrag()
-    return RYU_STATE.dragGestureConsumed == true
+    if RYU_STATE.dragGestureConsumed ~= true then return false end
+    if RYU_STATE.draggingArmed == true then return true end
+    RYU_STATE.dragGestureConsumed = false
+    return true
 end
 
 for index, item in ipairs(RYU_STATE.NAV_ITEMS) do
@@ -7929,15 +7932,30 @@ do
         end
 
         local sent, method = false, nil
-        if keyCode == 0x52 then
-            sent, method = fireContextActionButtonForKey(Enum.KeyCode.R)
+        local inputAttempted = false
+
+        -- Fixed Auto Hunt uses the verified R key route first. The touch-button
+        -- adapter is only a fallback, so a GUI click cannot mask a missed keypress.
+        if keyCode == 0x52 and useSilentAim == false then
+            sent, method = sendRobloxKeyInput(0x52, Enum.KeyCode.R, "0x52", 0.10)
+            inputAttempted = true
         end
 
-        -- If the game exposes no touch action button, use verified key delivery.
-        if not sent then
+        if not sent and keyCode == 0x52 then
+            local buttonSent, buttonMethod = fireContextActionButtonForKey(Enum.KeyCode.R)
+            if buttonSent then
+                sent = true
+                method = "ContextAction fallback • " .. tostring(buttonMethod)
+            elseif not method then
+                method = buttonMethod
+            end
+        end
+
+        -- Quest-target combat keeps the ContextAction-first route, then verified input.
+        if not sent and not inputAttempted then
             local enumKey = keyCode == 0x52 and Enum.KeyCode.R or nil
             local virtualCode = keyCode == 0x52 and "0x52" or nil
-            local keySent, keyMethod = sendRobloxKeyInput(keyCode, enumKey, virtualCode, 0.045)
+            local keySent, keyMethod = sendRobloxKeyInput(keyCode, enumKey, virtualCode, 0.10)
             sent = keySent
             method = keyMethod or method
         end
@@ -8387,7 +8405,6 @@ do
     task.spawn(function()
         while not RYU_STATE.cleaned do
             local bringActive = RYU_STATE.HUNT.Enabled == true
-                and RYU_STATE.HUNT.RStationaryTier5 == true
                 and RYU_STATE.HUNT.BringNpcEnabled == true
                 and not RYU_STATE.pendingReturn
                 and not RYU_STATE.chainRunBusy
@@ -10297,7 +10314,7 @@ else
 end
 
 print("================================")
-print("[RYU] PERFORMANCE HUB v21.28 CARREGADO")
+print("[RYU] PERFORMANCE HUB v21.29 CARREGADO")
 print("[RYU] Auto Quest:", RYU_STATE.autoQuestEnabled)
 print("[RYU] Auto Claim Quests:", RYU_STATE.autoClaimQuestsEnabled)
 print("[RYU] Auto Hunt (R only):", RYU_STATE.autoHuntEnabled)
@@ -10315,7 +10332,7 @@ print("[RYU] Auto Area BT:", RYU_STATE.autoAreaBTEnabled)
 print("[RYU] Auto Area FS:", RYU_STATE.autoAreaFSEnabled)
 print("[RYU] Auto Area PSY:", RYU_STATE.autoAreaPsyEnabled)
 print("[RYU] Auto Invisible:", RYU_STATE.autoInvisibleEnabled)
-print("[RYU] Anti-AFK v21.28:", RYU_STATE.antiAfkEnabled, "| targeted virtual mouse | watchdog:", RYU_STATE.CONFIG.ANTI_AFK_INTERVAL, "s | background routes enabled")
+print("[RYU] Anti-AFK v21.29:", RYU_STATE.antiAfkEnabled, "| targeted virtual mouse | watchdog:", RYU_STATE.CONFIG.ANTI_AFK_INTERVAL, "s | background routes enabled")
 print("[RYU] Debloat:", RYU_STATE.debloatEnabled)
 print("[RYU] Black screen + max debloat:", RYU_STATE.blackoutDebloatEnabled)
 print("[RYU] 3D rendering disabled by RYU:", RYU_STATE.renderDisabledByRyu)

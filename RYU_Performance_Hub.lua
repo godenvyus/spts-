@@ -933,6 +933,18 @@ local function armAutoExecuteQueue()
         warn("[RYU AUTO EXECUTE] readfile/writefile indisponiveis.")
         return false
     end
+    local okRead, rawSettings = pcall(RYU_STATE.readFile, RYU_STATE.SETTINGS_FILE)
+    if not okRead or type(rawSettings) ~= "string" then
+        warn("[RYU AUTO EXECUTE] Nao foi possivel validar as configuracoes salvas.")
+        return false
+    end
+    local okDecode, saved = pcall(function()
+        return RYU_STATE.HttpService:JSONDecode(rawSettings)
+    end)
+    if not okDecode or type(saved) ~= "table" or saved.AutoExecute ~= true then
+        warn("[RYU AUTO EXECUTE] A opcao nao esta confirmada como ON no JSON do Real.")
+        return false
+    end
     if type(RYU_STATE.queueOnTeleport) ~= "function" then
         warn("[RYU AUTO EXECUTE] queue_on_teleport indisponivel neste executor.")
         return false
@@ -3013,7 +3025,7 @@ local function startAntiAfk()
         "ARMADO • MOUSE VIRTUAL + IDLED • " .. tostring(interval) .. "s",
         true
     )
-    print("[RYU] Anti-AFK v21.27 enabled. Targeted virtual mouse routes; interval:", interval)
+    print("[RYU] Anti-AFK v21.28 enabled. Targeted virtual mouse routes; interval:", interval)
 end
 
 local function stopAntiAfk()
@@ -3028,7 +3040,7 @@ local function stopAntiAfk()
     end
 
     RYU_STATE.setAntiAfkStatus("DESATIVADO", false)
-    print("[RYU] Anti-AFK v21.27 disabled.")
+    print("[RYU] Anti-AFK v21.28 disabled.")
 end
 
 if RYU_STATE.antiAfkEnabled then
@@ -9184,8 +9196,14 @@ end
 
 keepConnection(RYU_STATE.autoReconnectButton.MouseButton1Click:Connect(function()
     if ignoreClickAfterWindowDrag() then return end
-    RYU_STATE.autoReconnectEnabled = not RYU_STATE.autoReconnectEnabled
-    saveSettings()
+    local previous = RYU_STATE.autoReconnectEnabled
+    RYU_STATE.autoReconnectEnabled = not previous
+    if not saveSettings() then
+        RYU_STATE.autoReconnectEnabled = previous
+        updateAllToggles()
+        setStatus("AUTO RECONNECT: FALHA AO SALVAR CONFIGURACAO", RYU_STATE.COLORS.Amber)
+        return
+    end
     updateAllToggles()
     setStatus(
         RYU_STATE.autoReconnectEnabled and "AUTO RECONNECT ATIVADO" or "AUTO RECONNECT DESATIVADO",
@@ -9203,8 +9221,14 @@ keepConnection(RYU_STATE.autoExecuteButton.MouseButton1Click:Connect(function()
         return
     end
 
+    local previous = RYU_STATE.autoExecuteEnabled
     RYU_STATE.autoExecuteEnabled = nextEnabled
-    saveSettings()
+    if not saveSettings() then
+        RYU_STATE.autoExecuteEnabled = previous
+        updateAllToggles()
+        setStatus("AUTO EXECUTE: FALHA AO SALVAR CONFIGURACAO", RYU_STATE.COLORS.Amber)
+        return
+    end
     if RYU_STATE.autoExecuteEnabled then
         local armed = armAutoExecuteQueue()
         setStatus(
@@ -10273,7 +10297,7 @@ else
 end
 
 print("================================")
-print("[RYU] PERFORMANCE HUB v21.27 CARREGADO")
+print("[RYU] PERFORMANCE HUB v21.28 CARREGADO")
 print("[RYU] Auto Quest:", RYU_STATE.autoQuestEnabled)
 print("[RYU] Auto Claim Quests:", RYU_STATE.autoClaimQuestsEnabled)
 print("[RYU] Auto Hunt (R only):", RYU_STATE.autoHuntEnabled)
@@ -10291,7 +10315,7 @@ print("[RYU] Auto Area BT:", RYU_STATE.autoAreaBTEnabled)
 print("[RYU] Auto Area FS:", RYU_STATE.autoAreaFSEnabled)
 print("[RYU] Auto Area PSY:", RYU_STATE.autoAreaPsyEnabled)
 print("[RYU] Auto Invisible:", RYU_STATE.autoInvisibleEnabled)
-print("[RYU] Anti-AFK v21.27:", RYU_STATE.antiAfkEnabled, "| targeted virtual mouse | watchdog:", RYU_STATE.CONFIG.ANTI_AFK_INTERVAL, "s | background routes enabled")
+print("[RYU] Anti-AFK v21.28:", RYU_STATE.antiAfkEnabled, "| targeted virtual mouse | watchdog:", RYU_STATE.CONFIG.ANTI_AFK_INTERVAL, "s | background routes enabled")
 print("[RYU] Debloat:", RYU_STATE.debloatEnabled)
 print("[RYU] Black screen + max debloat:", RYU_STATE.blackoutDebloatEnabled)
 print("[RYU] 3D rendering disabled by RYU:", RYU_STATE.renderDisabledByRyu)

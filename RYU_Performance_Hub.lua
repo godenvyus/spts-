@@ -10183,8 +10183,10 @@ end
 
 local overviewCounterRejectTokens = {
     "multiplier", "mult", "chance", "drop", "reward", "earned",
-    "received", "gained", "gain", "notification", "popup",
+    "received", "gained", "gain", "bonus", "notification", "popup",
     "dismantle", "packcost", "price", "required", "requirement",
+    "playerkills", "herokills", "villainkills", "innocentkills", "pvp",
+    "reputation",
 }
 
 local function overviewCounterIsDecoy(identity, textValue)
@@ -10207,6 +10209,7 @@ local function getOverviewCounterScore(identity, metricKey, textValue, sourceKin
     if not aliases then return 0 end
 
     local normalized = normalizeOverviewCounterName(identity)
+    if metricKey == "MOBS_KILLED" and normalized == "kills" then return 0 end
     local score = 0
     if aliases[normalized] then
         score = 180
@@ -10353,9 +10356,7 @@ local function isOverviewLocalKill(entry, humanoid)
         end
     end
 
-    return RYU_STATE.HUNT
-        and RYU_STATE.HUNT.Enabled == true
-        and entry
+    return entry
         and entry.AutoHuntTracking == true
         and (tonumber(entry.AutoHuntHitCount) or 0) > 0
 end

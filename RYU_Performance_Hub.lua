@@ -1,5 +1,5 @@
 --// =====================================================================
---// RYU HUB v21.29 - AUTO HUNT R INPUT FIX
+--// RYU HUB v21.30 - HUNT HUD SYNC + WORST DRAG
 --// SMART TRAINING + EDITABLE DELAYS + CENTRAL AUTOMATION MANAGER
 --// Roblox Luau | Real Executor
 --// =====================================================================
@@ -1882,7 +1882,7 @@ RYU_STATE.makeSection(
 )
 RYU_STATE.autoHuntButton = RYU_STATE.makeControlButton("AUTO HUNT: OFF", RYU_STATE.huntPage)
 RYU_STATE.pullNpcButton = RYU_STATE.makeControlButton("TIER 5 • THE BOLT", RYU_STATE.huntPage)
-RYU_STATE.rFixedFarmButton = RYU_STATE.makeControlButton("R FIXO TIERS 5–6: OFF", RYU_STATE.huntPage)
+RYU_STATE.rFixedFarmButton = RYU_STATE.makeControlButton("AUTO R: OFF", RYU_STATE.huntPage)
 RYU_STATE.bringNpcButton = RYU_STATE.makeControlButton("BRING NPC: OFF", RYU_STATE.huntPage)
 RYU_STATE.bringOnlySelectedButton = RYU_STATE.makeControlButton("ONLY TIER: OFF", RYU_STATE.huntPage)
 
@@ -1921,8 +1921,8 @@ RYU_STATE.pullNpcButton.Size = UDim2.fromOffset(126, 32)
 RYU_STATE.makeControlRow(
     RYU_STATE.huntPage,
     3,
-    "R FARM FIXO • TIERS 5–6",
-    "Selecione The Bolt ou Primal no seletor de tier. O hub teleporta para a coordenada salva, mantem o boneco parado e repete R sem ajustar a camera.",
+    "AUTO R • ATAQUE AUTOMATICO",
+    "Quando o Auto Hunt esta ativo e o tier tem R automatico, este indicador acompanha o disparo real da tecla R.",
     RYU_STATE.rFixedFarmButton
 )
 RYU_STATE.makeControlRow(
@@ -2174,6 +2174,20 @@ local function refreshToggle(button, label, state)
     button.BackgroundColor3 = state and RYU_STATE.COLORS.Green or RYU_STATE.COLORS.Gray
 end
 
+-- The hunt worker reads HUNT.Enabled and the selected profile. Keep the HUD
+-- tied to those runtime values instead of the older mirrored toggle variables.
+local function refreshHuntToggleStates()
+    local hunt = RYU_STATE.HUNT
+    local huntActive = hunt and hunt.Enabled == true or false
+    local selectedTier = math.clamp(math.floor(tonumber(hunt and hunt.SelectedTier) or 5), 4, 10)
+    local profile = RYU_STATE.HUNT_TIER_OPTIONS and RYU_STATE.HUNT_TIER_OPTIONS[selectedTier]
+    local autoRActive = huntActive and profile ~= nil and profile.FixedRAutoFire == true
+
+    RYU_STATE.autoHuntEnabled = huntActive
+    refreshToggle(RYU_STATE.autoHuntButton, "AUTO HUNT", huntActive)
+    refreshToggle(RYU_STATE.rFixedFarmButton, "AUTO R T" .. tostring(selectedTier), autoRActive)
+end
+
 local function updateAllToggles()
     refreshToggle(RYU_STATE.respawnButton, "RESPAWN AUTOMATICO", RYU_STATE.enabled)
     refreshToggle(RYU_STATE.equipButton, "AUTO EQUIP", RYU_STATE.autoEquipEnabled)
@@ -2185,10 +2199,8 @@ local function updateAllToggles()
     refreshToggle(RYU_STATE.autoAreaPsyButton, "AUTO AREA PSY", RYU_STATE.autoAreaPsyEnabled)
     refreshToggle(RYU_STATE.autoQuestButton, "AUTO QUEST", RYU_STATE.autoQuestEnabled)
     refreshToggle(RYU_STATE.autoClaimQuestsButton, "AUTO CLAIM", RYU_STATE.autoClaimQuestsEnabled)
-    refreshToggle(RYU_STATE.autoHuntButton, "AUTO HUNT", RYU_STATE.autoHuntEnabled)
+    refreshHuntToggleStates()
     refreshToggle(RYU_STATE.autoDumbbellButton, "AUTO DUMBBELL", RYU_STATE.autoDumbbellEnabled)
-    local fixedTierLabel = tostring(RYU_STATE.HUNT and RYU_STATE.HUNT.SelectedTier or 5)
-    refreshToggle(RYU_STATE.rFixedFarmButton, "R FIXO T" .. fixedTierLabel, RYU_STATE.HUNT and RYU_STATE.HUNT.RStationaryTier5 == true)
     refreshToggle(RYU_STATE.bringNpcButton, "BRING NPC", RYU_STATE.HUNT and RYU_STATE.HUNT.BringNpcEnabled == true)
     refreshToggle(RYU_STATE.bringOnlySelectedButton, "ONLY TIER", RYU_STATE.HUNT and RYU_STATE.HUNT.BringOnlySelected == true)
     local tierOptions = RYU_STATE.HUNT_TIER_OPTIONS or {}
@@ -2225,6 +2237,19 @@ local function updateAllToggles()
     RYU_STATE.dashboardTaskLabel.Text = "CONTROLADOR: " .. tostring(RYU_STATE.AUTOMATION_MANAGER.GetOwner())
     refreshFooter()
 end
+
+-- The hunt worker runs independently of GUI callbacks; refresh its two indicators
+-- on a short cadence so deaths, tier changes and automatic R activation stay visible.
+task.spawn(function()
+    while not RYU_STATE.cleaned do
+        if RYU_STATE.autoHuntButton and RYU_STATE.autoHuntButton.Parent
+            and RYU_STATE.rFixedFarmButton and RYU_STATE.rFixedFarmButton.Parent then
+            local ok, err = pcall(refreshHuntToggleStates)
+            if not ok then warn("[RYU HUD] Hunt toggle refresh error:", err) end
+        end
+        task.wait(0.20)
+    end
+end)
 
 -- Minimize / restore: stable v20.8 card behavior; bubble is placed below the pointer.
 RYU_STATE.minimizePointerPosition = nil
@@ -9655,7 +9680,7 @@ end
 
 keepConnection(RYU_STATE.autoHuntButton.MouseButton1Click:Connect(function()
         if ignoreClickAfterWindowDrag() then return end
-    local nextEnabled = not RYU_STATE.autoHuntEnabled
+    local nextEnabled = not (RYU_STATE.HUNT and RYU_STATE.HUNT.Enabled == true)
     if nextEnabled then
         disableCompetingAutomationForHunt()
         RYU_STATE.autoDumbbellEnabled = true
@@ -9858,43 +9883,73 @@ end))
 -- Its state is saved in the same persistent JSON settings file.
 
 --// =====================================================================
---// =====================================================================
---// WINDOW DRAG - SAME INPUT MODEL AS THE WORKING MINIMIZED BUBBLE
---// Capture MouseButton1/Touch with InputBegan, then track movement globally.
+--// WINDOW DRAG - WORST GHOST-DRAG MODEL
+--// Start on the main card, ignore real controls, move a ghost, then settle the card.
 RYU_STATE.draggingArmed = false
 RYU_STATE.draggingActive = false
 RYU_STATE.dragStart = nil
 RYU_STATE.dragStartCenter = nil
 RYU_STATE.dragTarget = nil
-RYU_STATE.dragRenderConnection = nil
+RYU_STATE.dragStartedAt = nil
 RYU_STATE.dragGestureConsumed = false
 
-local function stopWindowDragSmoothing(snapToTarget)
-    if RYU_STATE.dragRenderConnection then
-        RYU_STATE.dragRenderConnection:Disconnect()
-        RYU_STATE.dragRenderConnection = nil
-    end
-    if snapToTarget and RYU_STATE.dragTarget then
-        local target = clampWindowCenter(RYU_STATE.dragTarget)
-        RYU_STATE.window.Position = UDim2.fromOffset(target.X, target.Y)
-    end
+-- The old transparent header button sat above the title bar and could capture
+-- pointer input. Dragging now starts on the main window, like WORST.
+if RYU_STATE.headerDragHandle then
+    RYU_STATE.headerDragHandle.Active = false
+    RYU_STATE.headerDragHandle.Visible = false
 end
 
-keepConnection(RYU_STATE.headerDragHandle.InputBegan:Connect(function(input)
+local function isWindowControlAt(position)
+    local p1 = Vector2.new(position.X, position.Y)
+    local inset = Vector2.zero
+    local insetOk, guiInset = pcall(function()
+        return RYU_STATE.GuiService:GetGuiInset()
+    end)
+    if insetOk and guiInset then inset = guiInset end
+    local p2 = p1 + inset
+
+    for _, object in ipairs(RYU_STATE.window:GetDescendants()) do
+        if (object:IsA("GuiButton") or object:IsA("TextBox")) and isGuiVisible(object) then
+            local absolutePosition = object.AbsolutePosition
+            local absoluteSize = object.AbsoluteSize
+            for _, point in ipairs({p1, p2}) do
+                if point.X >= absolutePosition.X
+                    and point.X <= absolutePosition.X + absoluteSize.X
+                    and point.Y >= absolutePosition.Y
+                    and point.Y <= absolutePosition.Y + absoluteSize.Y then
+                    return true
+                end
+            end
+        end
+    end
+    return false
+end
+
+keepConnection(RYU_STATE.window.InputBegan:Connect(function(input)
     if input.UserInputType ~= Enum.UserInputType.MouseButton1
         and input.UserInputType ~= Enum.UserInputType.Touch then
         return
     end
     if RYU_STATE.cleaned or not RYU_STATE.window.Visible then return end
+    if isWindowControlAt(input.Position) then return end
 
     RYU_STATE.draggingArmed = true
     RYU_STATE.draggingActive = false
     RYU_STATE.dragGestureConsumed = false
     RYU_STATE.dragStartedAt = os.clock()
     RYU_STATE.dragStart = input.Position
+
     local center = RYU_STATE.window.AbsolutePosition + (RYU_STATE.window.AbsoluteSize * 0.5)
     RYU_STATE.dragStartCenter = Vector2.new(center.X, center.Y)
-    RYU_STATE.dragTarget = RYU_STATE.dragStartCenter
+    RYU_STATE.dragTarget = clampWindowCenter(RYU_STATE.dragStartCenter)
+
+    RYU_STATE.dragGhost.Size = RYU_STATE.window.Size
+    RYU_STATE.dragGhost.Position = RYU_STATE.window.Position
+    RYU_STATE.dragGhostScale.Scale = RYU_STATE.windowScale.Scale
+    RYU_STATE.dragGhost.BackgroundTransparency = 1
+    RYU_STATE.dragGhostStroke.Transparency = 1
+    RYU_STATE.dragGhost.Visible = false
 end))
 
 keepConnection(RYU_STATE.UserInputService.InputChanged:Connect(function(input)
@@ -9909,22 +9964,14 @@ keepConnection(RYU_STATE.UserInputService.InputChanged:Connect(function(input)
 
     RYU_STATE.draggingActive = true
     RYU_STATE.dragGestureConsumed = true
-    if RYU_STATE.dragGhost then RYU_STATE.dragGhost.Visible = false end
-    RYU_STATE.dragTarget = clampWindowCenter(RYU_STATE.dragStartCenter + delta)
+    local target = clampWindowCenter(RYU_STATE.dragStartCenter + delta)
+    RYU_STATE.dragTarget = target
+    RYU_STATE.dragGhost.Position = UDim2.fromOffset(target.X, target.Y)
 
-    if not RYU_STATE.dragRenderConnection then
-        RYU_STATE.dragRenderConnection = RYU_STATE.RunService.RenderStepped:Connect(function(dt)
-            if RYU_STATE.cleaned or not RYU_STATE.draggingArmed or not RYU_STATE.window.Visible then
-                stopWindowDragSmoothing(false)
-                return
-            end
-            local target = RYU_STATE.dragTarget
-            if not target then return end
-            local current = RYU_STATE.window.AbsolutePosition + (RYU_STATE.window.AbsoluteSize * 0.5)
-            local alpha = 1 - math.exp(-22 * math.clamp(dt, 0, 0.1))
-            local nextCenter = current:Lerp(target, alpha)
-            RYU_STATE.window.Position = UDim2.fromOffset(nextCenter.X, nextCenter.Y)
-        end)
+    if not RYU_STATE.dragGhost.Visible then
+        RYU_STATE.dragGhost.Visible = true
+        RYU_STATE.dragGhost.BackgroundTransparency = 0.94
+        RYU_STATE.dragGhostStroke.Transparency = 0.10
     end
 end))
 
@@ -9936,19 +9983,49 @@ keepConnection(RYU_STATE.UserInputService.InputEnded:Connect(function(input)
     if not RYU_STATE.draggingArmed then return end
 
     local moved = RYU_STATE.draggingActive
+    local target = RYU_STATE.dragTarget
     RYU_STATE.draggingArmed = false
     RYU_STATE.draggingActive = false
     RYU_STATE.dragStartedAt = nil
-    stopWindowDragSmoothing(true)
     RYU_STATE.dragStart = nil
     RYU_STATE.dragStartCenter = nil
     RYU_STATE.dragTarget = nil
 
-    if moved then
-        task.delay(0.12, function()
+    if moved and target then
+        target = clampWindowCenter(target)
+        RYU_STATE.uiTween(
+            RYU_STATE.window,
+            {Position = UDim2.fromOffset(target.X, target.Y)},
+            0.35,
+            Enum.EasingStyle.Quint,
+            Enum.EasingDirection.Out
+        )
+        task.delay(0.36, function()
+            if RYU_STATE.cleaned or not RYU_STATE.dragGhost then return end
+            RYU_STATE.dragGhost.Visible = false
+            RYU_STATE.dragGhost.BackgroundTransparency = 1
+            RYU_STATE.dragGhostStroke.Transparency = 1
+        end)
+        task.delay(0.14, function()
             RYU_STATE.dragGestureConsumed = false
         end)
+    else
+        RYU_STATE.dragGhost.Visible = false
+        RYU_STATE.dragGhost.BackgroundTransparency = 1
+        RYU_STATE.dragGhostStroke.Transparency = 1
     end
+end))
+
+-- Recover the drag state if the client loses focus before InputEnded arrives.
+keepConnection(RYU_STATE.UserInputService.WindowFocusReleased:Connect(function()
+    if not RYU_STATE.draggingArmed then return end
+    RYU_STATE.draggingArmed = false
+    RYU_STATE.draggingActive = false
+    RYU_STATE.dragStartedAt = nil
+    RYU_STATE.dragStart = nil
+    RYU_STATE.dragStartCenter = nil
+    RYU_STATE.dragTarget = nil
+    RYU_STATE.dragGhost.Visible = false
 end))
 
 --// CENTRAL MANAGER STATUS REFRESH
@@ -10325,11 +10402,11 @@ else
 end
 
 print("================================")
-print("[RYU] PERFORMANCE HUB v21.29 CARREGADO")
+print("[RYU] PERFORMANCE HUB v21.30 CARREGADO")
 print("[RYU] Auto Quest:", RYU_STATE.autoQuestEnabled)
 print("[RYU] Auto Claim Quests:", RYU_STATE.autoClaimQuestsEnabled)
 print("[RYU] Auto Hunt (R only):", RYU_STATE.autoHuntEnabled)
-print("[RYU] Auto Hunt R: verified keypress first for fixed farm; ContextAction button is fallback.")
+print("[RYU] Auto Hunt HUD: runtime HUNT.Enabled + selected profile; Auto R reflects FixedRAutoFire.")
 print("[RYU] Auto Dumbbell v21.21 (slot 6 stays equipped; FS check every 300s):", RYU_STATE.autoDumbbellEnabled)
 print("[RYU] Dumbbell selector: Fist Training2/Fist Training EquipTool -> GUI scan/click -> verified slot-6 fallback")
 print("[RYU] R Stationary tiers 5-6:", RYU_STATE.HUNT.RStationaryTier5, "| selected:", RYU_STATE.HUNT.SelectedTier)
@@ -10343,7 +10420,7 @@ print("[RYU] Auto Area BT:", RYU_STATE.autoAreaBTEnabled)
 print("[RYU] Auto Area FS:", RYU_STATE.autoAreaFSEnabled)
 print("[RYU] Auto Area PSY:", RYU_STATE.autoAreaPsyEnabled)
 print("[RYU] Auto Invisible:", RYU_STATE.autoInvisibleEnabled)
-print("[RYU] Anti-AFK v21.29:", RYU_STATE.antiAfkEnabled, "| targeted virtual mouse | watchdog:", RYU_STATE.CONFIG.ANTI_AFK_INTERVAL, "s | background routes enabled")
+print("[RYU] Anti-AFK v21.30:", RYU_STATE.antiAfkEnabled, "| targeted virtual mouse | watchdog:", RYU_STATE.CONFIG.ANTI_AFK_INTERVAL, "s | background routes enabled")
 print("[RYU] Debloat:", RYU_STATE.debloatEnabled)
 print("[RYU] Black screen + max debloat:", RYU_STATE.blackoutDebloatEnabled)
 print("[RYU] 3D rendering disabled by RYU:", RYU_STATE.renderDisabledByRyu)
@@ -10363,7 +10440,7 @@ print("[RYU] Auto Quest interval:", RYU_STATE.CONFIG.QUEST_SCAN_INTERVAL)
 print("[RYU] Auto Claim interval:", RYU_STATE.CONFIG.AUTO_CLAIM_SCAN_INTERVAL)
 print("[RYU] Quest objectives: official 30-tier Main Quest catalog + live player stats; GUI read is limited to current tier hint and kill-progress rows.")
 print("[RYU] Quest completion: numeric progress or objective-row completion marker; no ancestor-wide completion inference.")
-print("[RYU] NPC Hunt v21.29: fixed Auto Hunt sends verified R first, then ContextAction fallback; Quest Hunt keeps its existing route.")
+print("[RYU] NPC Hunt v21.30: fixed Auto Hunt sends verified R first, then ContextAction fallback; Quest Hunt keeps its existing route.")
 print("[RYU] Chain areas: exact game requirement; Death Grind is never applied to Chain zones.")
 print("[RYU] MS/JF Auto Quest: best eligible weight; W held for movement, five Space taps per JF cycle.")
 print("[RYU] Weight menu delay:", RYU_STATE.CONFIG.WEIGHT_MENU_OPEN_DELAY, "timeout:", RYU_STATE.CONFIG.WEIGHT_MENU_TIMEOUT)

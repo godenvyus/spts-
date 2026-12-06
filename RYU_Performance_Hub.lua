@@ -1463,7 +1463,18 @@ RYU_STATE.makeStatCard = function(parent, key, title, order)
     RYU_STATE.uiRound(card, 12)
     RYU_STATE.uiStroke(card, Color3.fromRGB(54, 54, 54), 1, 0.15)
     RYU_STATE.uiLabel(card, title, UDim2.fromOffset(10, 7), UDim2.new(1, -20, 0, 15), 8, RYU_STATE.COLORS.Sub, Enum.Font.GothamBold)
-    RYU_STATE.statValueLabels[key] = RYU_STATE.uiLabel(card, "--", UDim2.fromOffset(10, 24), UDim2.new(1, -20, 0, 25), 16, RYU_STATE.COLORS.Text, Enum.Font.GothamBlack)
+    RYU_STATE.statValueLabels[key] = RYU_STATE.uiLabel(card, "--", UDim2.fromOffset(10, 22), UDim2.new(1, -20, 0, 25), 16, RYU_STATE.COLORS.Text, Enum.Font.GothamBlack)
+    if key == "SHARDS" then
+        RYU_STATE.dashboardShardCheckLabel = RYU_STATE.uiLabel(
+            card, "NEXT CHECK: 5:00", UDim2.fromOffset(10, 47), UDim2.new(1, -20, 0, 11),
+            7, RYU_STATE.COLORS.Sub, Enum.Font.GothamBold
+        )
+    elseif key == "MOBS_KILLED" then
+        RYU_STATE.dashboardMobsMetaLabel = RYU_STATE.uiLabel(
+            card, "SESSION • TRACKED KILLS", UDim2.fromOffset(10, 47), UDim2.new(1, -20, 0, 11),
+            7, RYU_STATE.COLORS.Sub, Enum.Font.GothamBold
+        )
+    end
     return card
 end
 
@@ -1479,12 +1490,12 @@ RYU_STATE.statValueLabels = {}
 RYU_STATE.statGrid = RYU_STATE.uiCreate("Frame", {
     Name = "StatGrid",
     LayoutOrder = 2,
-    Size = UDim2.new(1, 0, 0, 240),
+    Size = UDim2.new(1, 0, 0, 272),
     BackgroundTransparency = 1,
     BorderSizePixel = 0,
 }, RYU_STATE.homePage)
 RYU_STATE.uiCreate("UIGridLayout", {
-    CellSize = UDim2.new(0.5, -6, 0, 54),
+    CellSize = UDim2.new(0.5, -6, 0, 62),
     CellPadding = UDim2.fromOffset(10, 8),
     SortOrder = Enum.SortOrder.LayoutOrder,
 }, RYU_STATE.statGrid)
@@ -1544,24 +1555,70 @@ RYU_STATE.PSYProgressFill = RYU_STATE.uiCreate("Frame", {
 }, RYU_STATE.PSYProgressTrack)
 RYU_STATE.uiRound(RYU_STATE.PSYProgressFill, 6)
 
-RYU_STATE.dashboardInfoRow = RYU_STATE.uiCreate("Frame", {
-    Name = "OverviewInfoRow",
+-- Fist Strength progression follows the same dumbbell thresholds used by Auto Dumbbell.
+RYU_STATE.dashboardFSProgressRow = RYU_STATE.uiCreate("Frame", {
+    Name = "FistStrengthProgressRow",
     LayoutOrder = 4,
-    Size = UDim2.new(1, 0, 0, 118),
+    Size = UDim2.new(1, 0, 0, 82),
     BackgroundTransparency = 1,
     BorderSizePixel = 0,
 }, RYU_STATE.homePage)
 
-RYU_STATE.dashboardRuntimeCard = RYU_STATE.makeCard(RYU_STATE.dashboardInfoRow, 1, 118)
+RYU_STATE.dashboardFSCard = RYU_STATE.makeCard(RYU_STATE.dashboardFSProgressRow, 1, 82)
+RYU_STATE.dashboardFSCard.Position = UDim2.fromOffset(0, 0)
+RYU_STATE.dashboardFSCard.Size = UDim2.new(1, 0, 1, 0)
+RYU_STATE.uiLabel(
+    RYU_STATE.dashboardFSCard,
+    "FIST STRENGTH • DUMBBELL PROGRESSION",
+    UDim2.fromOffset(14, 7),
+    UDim2.new(1, -28, 0, 16),
+    9,
+    RYU_STATE.COLORS.Sub,
+    Enum.Font.GothamBold
+)
+RYU_STATE.dashboardFSStatusLabel = RYU_STATE.uiLabel(
+    RYU_STATE.dashboardFSCard,
+    "FS: AGUARDANDO",
+    UDim2.fromOffset(14, 27),
+    UDim2.new(1, -28, 0, 26),
+    9,
+    RYU_STATE.COLORS.Text,
+    Enum.Font.GothamMedium
+)
+RYU_STATE.dashboardFSStatusLabel.TextWrapped = true
+RYU_STATE.FSProgressTrack = RYU_STATE.uiCreate("Frame", {
+    Position = UDim2.fromOffset(14, 61),
+    Size = UDim2.new(1, -28, 0, 7),
+    BackgroundColor3 = Color3.fromRGB(45, 45, 45),
+    BorderSizePixel = 0,
+}, RYU_STATE.dashboardFSCard)
+RYU_STATE.uiRound(RYU_STATE.FSProgressTrack, 6)
+RYU_STATE.FSProgressFill = RYU_STATE.uiCreate("Frame", {
+    Size = UDim2.new(0, 0, 1, 0),
+    BackgroundColor3 = Color3.fromRGB(172, 172, 172),
+    BorderSizePixel = 0,
+}, RYU_STATE.FSProgressTrack)
+RYU_STATE.uiRound(RYU_STATE.FSProgressFill, 6)
+
+RYU_STATE.dashboardInfoRow = RYU_STATE.uiCreate("Frame", {
+    Name = "OverviewInfoRow",
+    LayoutOrder = 5,
+    Size = UDim2.new(1, 0, 0, 130),
+    BackgroundTransparency = 1,
+    BorderSizePixel = 0,
+}, RYU_STATE.homePage)
+
+RYU_STATE.dashboardRuntimeCard = RYU_STATE.makeCard(RYU_STATE.dashboardInfoRow, 1, 130)
 RYU_STATE.dashboardRuntimeCard.Position = UDim2.fromOffset(0, 0)
 RYU_STATE.dashboardRuntimeCard.Size = UDim2.new(0.38, -6, 1, 0)
 RYU_STATE.uiLabel(RYU_STATE.dashboardRuntimeCard, "DOING NOW", UDim2.fromOffset(14, 8), UDim2.new(1, -28, 0, 16), 9, RYU_STATE.COLORS.Sub, Enum.Font.GothamBold)
-RYU_STATE.dashboardTaskLabel = RYU_STATE.uiLabel(RYU_STATE.dashboardRuntimeCard, "IDLE • NOTHING QUEUED", UDim2.fromOffset(14, 31), UDim2.new(1, -28, 0, 40), 10, RYU_STATE.COLORS.Text, Enum.Font.GothamBold)
+RYU_STATE.dashboardTaskLabel = RYU_STATE.uiLabel(RYU_STATE.dashboardRuntimeCard, "IDLE • NOTHING QUEUED", UDim2.fromOffset(14, 29), UDim2.new(1, -28, 0, 55), 9, RYU_STATE.COLORS.Text, Enum.Font.GothamBold)
 RYU_STATE.dashboardTaskLabel.TextWrapped = true
-RYU_STATE.dashboardChainLabel = RYU_STATE.uiLabel(RYU_STATE.dashboardRuntimeCard, "CHAIN I • AGUARDANDO", UDim2.fromOffset(14, 78), UDim2.new(1, -28, 0, 27), 8, RYU_STATE.COLORS.Sub, Enum.Font.GothamMedium)
+RYU_STATE.dashboardTaskLabel.TextYAlignment = Enum.TextYAlignment.Top
+RYU_STATE.dashboardChainLabel = RYU_STATE.uiLabel(RYU_STATE.dashboardRuntimeCard, "CHAIN I • AGUARDANDO", UDim2.fromOffset(14, 91), UDim2.new(1, -28, 0, 30), 8, RYU_STATE.COLORS.Sub, Enum.Font.GothamMedium)
 RYU_STATE.dashboardChainLabel.TextWrapped = true
 
-RYU_STATE.dashboardQuestCard = RYU_STATE.makeCard(RYU_STATE.dashboardInfoRow, 2, 118)
+RYU_STATE.dashboardQuestCard = RYU_STATE.makeCard(RYU_STATE.dashboardInfoRow, 2, 130)
 RYU_STATE.dashboardQuestCard.Position = UDim2.new(0.38, 6, 0, 0)
 RYU_STATE.dashboardQuestCard.Size = UDim2.new(0.62, -6, 1, 0)
 RYU_STATE.uiLabel(RYU_STATE.dashboardQuestCard, "CURRENT QUEST", UDim2.fromOffset(14, 8), UDim2.new(1, -28, 0, 15), 9, RYU_STATE.COLORS.Sub, Enum.Font.GothamBold)
@@ -10070,16 +10127,53 @@ RYU_STATE.dashboardStatNames = {
 }
 RYU_STATE.dashboardRateSamples = RYU_STATE.dashboardRateSamples or {}
 
+-- Overview-only formatting: one additional fixed decimal place (e.g. 16.70 Qi).
+local function formatOverviewStatNumber(value)
+    value = tonumber(value)
+    if not value then return "--" end
+
+    local suffixes = {
+        {1e39, "Dd"}, {1e36, "Ud"}, {1e33, "Dc"},
+        {1e30, "No"}, {1e27, "Oc"}, {1e24, "Sp"},
+        {1e21, "Sx"}, {1e18, "Qi"}, {1e15, "Qa"},
+        {1e12, "T"}, {1e9, "B"}, {1e6, "M"}, {1e3, "K"},
+    }
+
+    local absolute = math.abs(value)
+    for _, entry in ipairs(suffixes) do
+        if absolute >= entry[1] then
+            return string.format("%.2f %s", value / entry[1], entry[2])
+        end
+    end
+    return string.format("%.2f", value)
+end
+
+local overviewDumbbellRequirements = {
+    {Name = "I", Requirement = 250e12},
+    {Name = "II", Requirement = 30e15},
+    {Name = "III", Requirement = 3e18},
+    {Name = "IV", Requirement = 300e18},
+    {Name = "V", Requirement = 35e21},
+    {Name = "VI", Requirement = 3.5e24},
+    {Name = "VII", Requirement = 400e24},
+}
+
 local overviewCounterAliases = {
     SHARDS = {
-        shards = true, shard = true, shardcount = true, currentshards = true,
-        shardamount = true, shardsamount = true, totalshards = true,
+        shard = true, shards = true, shardcount = true, shardscount = true,
+        currentshards = true, shardamount = true, shardsamount = true,
+        totalshards = true, shardbalance = true, shardsbalance = true,
+        shardcurrency = true, currencyshards = true, shardstotal = true,
     },
     MOBS_KILLED = {
-        mobskilled = true, mobkills = true, totalmobskilled = true, totalmobkills = true,
-        npckilled = true, npckills = true, npcsdefeated = true, enemieskilled = true,
-        enemykills = true, gangkills = true, mobdefeats = true, killcount = true,
-        totalmobsdefeated = true, mobsdefeated = true, kills = true,
+        mobskilled = true, mobkills = true, mobkillcount = true,
+        totalmobskilled = true, totalmobkills = true, mobscount = true,
+        npckilled = true, npckills = true, npckillcount = true,
+        totalnpckilled = true, totalnpckills = true, npcsdefeated = true,
+        enemieskilled = true, enemiesdefeated = true, enemykills = true,
+        gangkills = true, gangskilled = true, mobdefeats = true,
+        killcount = true, totalmobsdefeated = true, mobsdefeated = true,
+        kills = true,
     },
 }
 
@@ -10087,85 +10181,274 @@ local function normalizeOverviewCounterName(value)
     return tostring(value or ""):lower():gsub("[^%w]", "")
 end
 
-local function counterNameMatches(value, metricKey)
-    local aliases = overviewCounterAliases[metricKey]
-    if not aliases then return false end
-    local normalized = normalizeOverviewCounterName(value)
-    if aliases[normalized] then return true end
-    for token in tostring(value or ""):lower():gmatch("[%w]+") do
-        if aliases[normalizeOverviewCounterName(token)] then return true end
-    end
-    for alias in pairs(aliases) do
-        if #alias >= 7 and normalized:find(alias, 1, true) then
+local overviewCounterRejectTokens = {
+    "multiplier", "mult", "chance", "drop", "reward", "earned",
+    "received", "gained", "gain", "notification", "popup",
+    "dismantle", "packcost", "price", "required", "requirement",
+}
+
+local function overviewCounterIsDecoy(identity, textValue)
+    local normalized = normalizeOverviewCounterName(identity)
+    local lowerText = tostring(textValue or ""):lower()
+    for _, token in ipairs(overviewCounterRejectTokens) do
+        if normalized:find(token, 1, true) or lowerText:find(token, 1, true) then
             return true
         end
     end
+    if lowerText:find("x2", 1, true) or lowerText:find("2x", 1, true) then
+        return true
+    end
     return false
+end
+
+local function getOverviewCounterScore(identity, metricKey, textValue, sourceKind)
+    if overviewCounterIsDecoy(identity, textValue) then return 0 end
+    local aliases = overviewCounterAliases[metricKey]
+    if not aliases then return 0 end
+
+    local normalized = normalizeOverviewCounterName(identity)
+    local score = 0
+    if aliases[normalized] then
+        score = 180
+    else
+        for alias in pairs(aliases) do
+            if #alias >= 5 and normalized:find(alias, 1, true) then
+                score = math.max(score, 105 + #alias)
+            end
+        end
+    end
+
+    local lowerText = tostring(textValue or ""):lower()
+    if metricKey == "SHARDS" and lowerText:find("shard", 1, true) then
+        score = math.max(score, 95)
+    elseif metricKey == "MOBS_KILLED" then
+        local hasMob = lowerText:find("mob", 1, true)
+            or lowerText:find("npc", 1, true)
+            or lowerText:find("enemy", 1, true)
+            or lowerText:find("gang", 1, true)
+        local hasKill = lowerText:find("kill", 1, true)
+            or lowerText:find("defeat", 1, true)
+            or lowerText:find("slain", 1, true)
+        if hasMob and hasKill then score = math.max(score, 95) end
+    end
+
+    if normalized:find("leaderstats", 1, true)
+        or normalized:find("playerdata", 1, true)
+        or normalized:find("currency", 1, true)
+        or normalized:find("balance", 1, true)
+        or normalized:find("counter", 1, true) then
+        score += 18
+    end
+
+    if sourceKind == "VALUE" then
+        score += 28
+    elseif sourceKind == "ATTRIBUTE" then
+        score += 22
+    elseif sourceKind == "GUI" then
+        score += 8
+    end
+    return score
 end
 
 local function readOverviewCounterValue(metricKey)
     local player = RYU_STATE.player
     if not player then return nil end
 
-    local containerNames = {"leaderstats", "Stats", "Data", "PlayerStats", "Values", "PlayerData"}
-    for _, containerName in ipairs(containerNames) do
-        local container = player:FindFirstChild(containerName)
-        if container then
-            local descendants = RYU_STATE.getCachedDescendants(container, 0.6) or {}
-            for _, object in ipairs(descendants) do
-                if object:IsA("IntValue") or object:IsA("NumberValue") or object:IsA("StringValue") then
-                    local fullName = object.Name
-                    pcall(function() fullName = object:GetFullName() end)
-                    if counterNameMatches(object.Name, metricKey)
-                        or counterNameMatches(fullName, metricKey) then
-                        local value = readValueObject(object)
-                        if value ~= nil then return value end
-                    end
-                end
-            end
+    local bestValue, bestScore = nil, 0
+    local function consider(identity, value, sourceKind, textValue)
+        if value == nil then return end
+        local numericValue = tonumber(value)
+        if numericValue == nil then numericValue = parseStatNumber(value) end
+        if numericValue == nil then return end
+        local score = getOverviewCounterScore(identity, metricKey, textValue, sourceKind)
+        if score > bestScore or (score == bestScore and bestValue ~= nil and numericValue > bestValue) then
+            bestValue = numericValue
+            bestScore = score
+        end
+    end
+
+    -- Scan all player-owned value objects, but rank exact balance/counter names
+    -- above reward, multiplier, drop and notification values.
+    local playerDescendants = RYU_STATE.getCachedDescendants(player, 0.6) or {}
+    for _, object in ipairs(playerDescendants) do
+        if object:IsA("IntValue") or object:IsA("NumberValue") or object:IsA("StringValue") then
+            local fullName = object.Name
+            pcall(function() fullName = object:GetFullName() end)
+            consider(fullName .. " " .. object.Name, readValueObject(object), "VALUE")
         end
     end
 
     for attributeName, attributeValue in pairs(player:GetAttributes()) do
-        if counterNameMatches(attributeName, metricKey) then
-            local value = parseStatNumber(attributeValue)
-            if value ~= nil then return value end
-        end
+        consider(attributeName, attributeValue, "ATTRIBUTE")
     end
 
+    -- UI fallback catches game-owned currency labels such as the Exclusive Shop
+    -- balance even when the backing value is not replicated under LocalPlayer.
     local playerGui = player:FindFirstChildOfClass("PlayerGui")
     if playerGui then
         local descendants = RYU_STATE.getCachedDescendants(playerGui, 0.5) or {}
         for _, object in ipairs(descendants) do
-            if (object:IsA("TextLabel") or object:IsA("TextButton") or object:IsA("TextBox"))
-                and not (RYU_STATE.gui and object:IsDescendantOf(RYU_STATE.gui))
-                and not (RYU_STATE.blackoutGui and object:IsDescendantOf(RYU_STATE.blackoutGui)) then
-                local labelName = normalizeOverviewCounterName(object.Name)
-                local labelText = tostring(object.Text or "")
-                local lowerText = labelText:lower()
-                local matches = counterNameMatches(labelName, metricKey)
-                if metricKey == "SHARDS" then
-                    matches = matches or lowerText:find("shard", 1, true) ~= nil
-                elseif metricKey == "MOBS_KILLED" then
-                    local hasMob = lowerText:find("mob", 1, true)
-                        or lowerText:find("npc", 1, true)
-                        or lowerText:find("enemy", 1, true)
-                        or lowerText:find("gang", 1, true)
-                    local hasKill = lowerText:find("kill", 1, true)
-                        or lowerText:find("defeat", 1, true)
-                        or lowerText:find("slain", 1, true)
-                    matches = matches or (hasMob and hasKill) or lowerText:find("kill count", 1, true) ~= nil
-                end
-                if matches then
+            if object:IsA("TextLabel") or object:IsA("TextButton") or object:IsA("TextBox") then
+                if not (RYU_STATE.gui and object:IsDescendantOf(RYU_STATE.gui))
+                    and not (RYU_STATE.blackoutGui and object:IsDescendantOf(RYU_STATE.blackoutGui)) then
+                    local fullName = object.Name
+                    pcall(function() fullName = object:GetFullName() end)
+                    local labelText = tostring(object.Text or "")
+                    local identity = fullName .. " " .. object.Name
                     local numberToken = labelText:match("([%d][%d%.,]*%s*[A-Za-z]*)")
                     local value = numberToken and parseStatNumber(numberToken) or nil
-                    if value ~= nil then return value end
+                    consider(identity, value, "GUI", labelText)
                 end
             end
         end
     end
 
-    return nil
+    if bestScore <= 0 then return nil end
+    return bestValue
+end
+
+-- Mobs without an exposed lifetime counter are tracked as session kills.
+-- A kill is counted only when the game tags the local player as creator, or when
+-- the tracked Auto Hunt cache confirms this NPC had taken damage during our hunt.
+RYU_STATE.overviewSessionMobKills = tonumber(RYU_STATE.environment.RYU_OverviewSessionMobKills) or 0
+RYU_STATE.overviewOfficialMobTotal = nil
+
+local function renderOverviewMobKills()
+    local valueLabel = RYU_STATE.statValueLabels and RYU_STATE.statValueLabels.MOBS_KILLED
+    if not valueLabel or not valueLabel.Parent then return end
+
+    if RYU_STATE.overviewOfficialMobTotal ~= nil then
+        valueLabel.Text = formatStatNumber(RYU_STATE.overviewOfficialMobTotal)
+        if RYU_STATE.dashboardMobsMetaLabel then
+            RYU_STATE.dashboardMobsMetaLabel.Text = "GAME TOTAL • SESSION +" .. tostring(RYU_STATE.overviewSessionMobKills)
+        end
+    else
+        valueLabel.Text = formatStatNumber(RYU_STATE.overviewSessionMobKills)
+        if RYU_STATE.dashboardMobsMetaLabel then
+            RYU_STATE.dashboardMobsMetaLabel.Text = "SESSION • TRACKED KILLS"
+        end
+    end
+end
+
+local function isOverviewLocalKill(entry, humanoid)
+    local player = RYU_STATE.player
+    local model = entry and entry.Model
+    local containers = {humanoid, model}
+
+    for _, container in ipairs(containers) do
+        if container then
+            for _, tagName in ipairs({"creator", "Creator", "Killer", "LastAttacker", "lastHitBy"}) do
+                local tag = container:FindFirstChild(tagName, true)
+                if tag and tag:IsA("ObjectValue") and tag.Value == player then
+                    return true
+                elseif tag and tag:IsA("StringValue")
+                    and (tag.Value == player.Name or tag.Value == tostring(player.UserId)) then
+                    return true
+                end
+            end
+            for _, attributeName in ipairs({"CreatorUserId", "creatorUserId", "LastHitByUserId", "lastHitByUserId"}) do
+                local userId = tonumber(container:GetAttribute(attributeName))
+                if userId == player.UserId then return true end
+            end
+        end
+    end
+
+    return RYU_STATE.HUNT
+        and RYU_STATE.HUNT.Enabled == true
+        and entry
+        and entry.AutoHuntTracking == true
+        and (tonumber(entry.AutoHuntHitCount) or 0) > 0
+end
+
+local function bindOverviewNpcDeathCounters()
+    local hunt = RYU_STATE.HUNT
+    if not hunt or type(hunt.Cache) ~= "table" then return end
+
+    for _, entry in ipairs(hunt.Cache) do
+        local humanoid = entry and entry.Humanoid
+        if humanoid and humanoid.Parent and not entry.OverviewDeathBound then
+            local ok, connection = pcall(function()
+                return humanoid.Died:Connect(function()
+                    if RYU_STATE.cleaned or entry.OverviewKillCounted then return end
+                    if not isOverviewLocalKill(entry, humanoid) then return end
+
+                    entry.OverviewKillCounted = true
+                    RYU_STATE.overviewSessionMobKills = (tonumber(RYU_STATE.overviewSessionMobKills) or 0) + 1
+                    RYU_STATE.environment.RYU_OverviewSessionMobKills = RYU_STATE.overviewSessionMobKills
+                    renderOverviewMobKills()
+                end)
+            end)
+            if ok and connection then
+                entry.OverviewDeathBound = true
+                keepConnection(connection)
+            end
+        end
+    end
+end
+
+RYU_STATE.overviewShardCheckInterval = 300
+RYU_STATE.overviewShardNextCheckAt = 0
+RYU_STATE.overviewShardValue = nil
+RYU_STATE.overviewShardLastReadAt = nil
+
+local function updateOverviewShardCountdown(now)
+    local label = RYU_STATE.dashboardShardCheckLabel
+    if not label or not label.Parent then return end
+    local remaining = math.max(0, math.ceil((RYU_STATE.overviewShardNextCheckAt or now) - now))
+    label.Text = string.format("NEXT CHECK: %d:%02d", math.floor(remaining / 60), remaining % 60)
+end
+
+local function getOverviewDoingNow()
+    local hunt = RYU_STATE.HUNT
+    if RYU_STATE.pendingReturn then
+        return "RESPAWN • VOLTANDO PARA A POSICAO SALVA"
+    elseif RYU_STATE.chainRunBusy then
+        return "AUTO EQUIP CHAIN • " .. tostring(RYU_STATE.CHAIN_ROMANS[RYU_STATE.selectedChainLevel] or "I") .. " • SELECIONANDO"
+    elseif RYU_STATE.questInteractionBusy then
+        return "SATH • INTERAGINDO COM O NPC DA QUEST"
+    elseif hunt and hunt.Enabled == true then
+        local selectedTier = math.clamp(math.floor(tonumber(hunt.SelectedTier) or 5), 4, 10)
+        local profile = RYU_STATE.HUNT_TIER_OPTIONS and RYU_STATE.HUNT_TIER_OPTIONS[selectedTier]
+        local status = tostring(hunt.Status or "INICIANDO")
+        if status == "" or status == "IDLE" then status = "PROCURANDO NPC / AGUARDANDO R" end
+        local parts = {
+            "AUTO HUNT • " .. tostring(profile and profile.Name or ("TIER " .. selectedTier)),
+            status,
+        }
+        if hunt.BringNpcEnabled then
+            table.insert(parts, "BRING NPC • " .. tostring(tonumber(hunt.LastBringCount) or 0) .. " PUXADOS")
+        end
+        if RYU_STATE.autoDumbbellEnabled then
+            table.insert(parts, "DUMBBELL ON")
+        end
+        return table.concat(parts, " • ")
+    elseif RYU_STATE.autoAreaFSEnabled then
+        return "AUTO AREA FS • TREINANDO FIST STRENGTH"
+            .. (RYU_STATE.autoDumbbellEnabled and " • DUMBBELL: " .. tostring(RYU_STATE.dumbbellStatusText or "ATIVO") or "")
+    elseif RYU_STATE.autoAreaPsyEnabled then
+        return "AUTO AREA PSY • MEDITATE / PSYCHIC TRAINING"
+    elseif RYU_STATE.autoAreaBTEnabled then
+        return "AUTO AREA BT • BODY TOUGHNESS TRAINING"
+    elseif RYU_STATE.questActionBusy then
+        return "AUTO QUEST • " .. tostring(RYU_STATE.questStatusLabel and RYU_STATE.questStatusLabel.Text or "EXECUTANDO OBJETIVO")
+    elseif RYU_STATE.autoQuestEnabled then
+        return tostring(RYU_STATE.questStatusLabel and RYU_STATE.questStatusLabel.Text or "AUTO QUEST • MONITORANDO OBJETIVOS")
+    elseif RYU_STATE.autoClaimBusy then
+        return "AUTO CLAIM • COLETANDO RECOMPENSA"
+    elseif RYU_STATE.autoClaimQuestsEnabled then
+        return "AUTO CLAIM • MONITORANDO DAILY / WEEKLY"
+    elseif RYU_STATE.autoDumbbellEnabled then
+        return "AUTO DUMBBELL • " .. tostring(RYU_STATE.dumbbellStatusText or "LENDO FS / PESO")
+    elseif RYU_STATE.autoInvisibleEnabled then
+        return "AUTO INVISIBLE • AGUARDANDO JANELA DE ATIVACAO"
+    elseif RYU_STATE.antiAfkEnabled or RYU_STATE.enabled or RYU_STATE.autoReconnectEnabled then
+        local tasks = {}
+        if RYU_STATE.antiAfkEnabled then table.insert(tasks, "ANTI-AFK") end
+        if RYU_STATE.enabled then table.insert(tasks, "AUTO RESPAWN") end
+        if RYU_STATE.autoReconnectEnabled then table.insert(tasks, "AUTO RECONNECT") end
+        return "BACKGROUND • " .. table.concat(tasks, " + ")
+    end
+    return "IDLE • NOTHING QUEUED"
 end
 
 local function recordDashboardRate(key, value, now)
@@ -10298,64 +10581,110 @@ RYU_STATE.refreshDashboard = function()
         recordDashboardRate(statKey, value, now)
         local target = RYU_STATE.statValueLabels[statKey]
         if target and target.Parent then
-            target.Text = formatStatNumber(value)
+            target.Text = formatOverviewStatNumber(value)
         end
     end
 
-    local shardValue = readOverviewCounterValue("SHARDS")
-    local mobKillValue = readOverviewCounterValue("MOBS_KILLED")
+    -- Shards: read once every five minutes and keep the last confirmed balance between checks.
+    if now >= (RYU_STATE.overviewShardNextCheckAt or 0) then
+        local shardValue = readOverviewCounterValue("SHARDS")
+        if shardValue ~= nil then
+            RYU_STATE.overviewShardValue = shardValue
+        end
+        RYU_STATE.overviewShardLastReadAt = now
+        RYU_STATE.overviewShardNextCheckAt = now + RYU_STATE.overviewShardCheckInterval
+    end
     if RYU_STATE.statValueLabels.SHARDS then
-        RYU_STATE.statValueLabels.SHARDS.Text = shardValue ~= nil and formatStatNumber(shardValue) or "NOT FOUND"
+        RYU_STATE.statValueLabels.SHARDS.Text = RYU_STATE.overviewShardValue ~= nil
+            and formatStatNumber(RYU_STATE.overviewShardValue) or "UNAVAILABLE"
     end
-    if RYU_STATE.statValueLabels.MOBS_KILLED then
-        RYU_STATE.statValueLabels.MOBS_KILLED.Text = mobKillValue ~= nil and formatStatNumber(mobKillValue) or "NOT FOUND"
+    updateOverviewShardCountdown(now)
+
+    -- Official lifetime total wins when the game exposes it. Otherwise the
+    -- Overview displays the locally tracked session count, never a guessed total.
+    local officialMobTotal = readOverviewCounterValue("MOBS_KILLED")
+    if officialMobTotal ~= nil then
+        RYU_STATE.overviewOfficialMobTotal = officialMobTotal
     end
+    bindOverviewNpcDeathCounters()
+    renderOverviewMobKills()
 
     local btValue = dashboardValues.BT or 0
+    local fsValue = dashboardValues.FS
     local psyValue = dashboardValues.PSY or 0
 
     local btAreas = RYU_STATE.SMART_TRAINING.GetActiveBodyAreaList(btValue)
     local btIndex = getBestUnlockedAreaIndex(btValue, btAreas, "BT")
+    local btCurrent = btAreas[btIndex]
     local btNext = btAreas[btIndex + 1]
     if btNext then
         local threshold = getAreaEntryRequirement("BT", btNext)
         local ratio = threshold > 0 and math.clamp(btValue / threshold, 0, 1) or 0
         RYU_STATE.BTProgressFill.Size = UDim2.new(ratio, 0, 1, 0)
+        RYU_STATE.areaBTStatusLabel.Text = "ATUAL: " .. tostring(btCurrent and btCurrent.Name or "BT")
+            .. " • " .. formatOverviewStatNumber(btValue)
+            .. " • PROX: " .. tostring(btNext.Name)
+            .. " (" .. formatOverviewStatNumber(threshold) .. ")"
     else
         RYU_STATE.BTProgressFill.Size = UDim2.new(1, 0, 1, 0)
+        RYU_STATE.areaBTStatusLabel.Text = "BT " .. formatOverviewStatNumber(btValue) .. " • ULTIMA AREA DESBLOQUEADA"
     end
 
     local psyIndex = getBestUnlockedAreaIndex(psyValue, RYU_STATE.PSY_AREAS, "PSY")
+    local psyCurrent = RYU_STATE.PSY_AREAS[psyIndex]
     local psyNext = RYU_STATE.PSY_AREAS[psyIndex + 1]
     if psyNext then
         local psyNextRequirement = getAreaEntryRequirement("PSY", psyNext)
         local ratio = psyNextRequirement > 0 and math.clamp(psyValue / psyNextRequirement, 0, 1) or 0
         RYU_STATE.PSYProgressFill.Size = UDim2.new(ratio, 0, 1, 0)
+        RYU_STATE.areaPsyStatusLabel.Text = "ATUAL: " .. tostring(psyCurrent and psyCurrent.Name or "PSY")
+            .. " • " .. formatOverviewStatNumber(psyValue)
+            .. " • PROX: " .. tostring(psyNext.Name)
+            .. " (" .. formatOverviewStatNumber(psyNextRequirement) .. ")"
     else
         RYU_STATE.PSYProgressFill.Size = UDim2.new(1, 0, 1, 0)
+        RYU_STATE.areaPsyStatusLabel.Text = "PSY " .. formatOverviewStatNumber(psyValue) .. " • ULTIMA AREA DESBLOQUEADA"
+    end
+
+    -- Dumbbell progression: show the next eligible Weight I-VII and the exact FS gap.
+    if RYU_STATE.dashboardFSStatusLabel and RYU_STATE.FSProgressFill then
+        if fsValue == nil then
+            RYU_STATE.dashboardFSStatusLabel.Text = "FS: DADO INDISPONIVEL • NAO FOI POSSIVEL LER FIST STRENGTH"
+            RYU_STATE.FSProgressFill.Size = UDim2.new(0, 0, 1, 0)
+        else
+            local currentRank = 0
+            for rank, item in ipairs(overviewDumbbellRequirements) do
+                if fsValue >= item.Requirement then
+                    currentRank = rank
+                else
+                    break
+                end
+            end
+
+            local nextItem = overviewDumbbellRequirements[currentRank + 1]
+            if nextItem then
+                local remaining = math.max(0, nextItem.Requirement - fsValue)
+                local ratio = math.clamp(fsValue / nextItem.Requirement, 0, 1)
+                RYU_STATE.FSProgressFill.Size = UDim2.new(ratio, 0, 1, 0)
+                local currentText = currentRank > 0
+                    and ("WEIGHT " .. overviewDumbbellRequirements[currentRank].Name .. " LIBERADO")
+                    or "NENHUM WEIGHT LIBERADO"
+                RYU_STATE.dashboardFSStatusLabel.Text = currentText
+                    .. " • PROXIMO: WEIGHT " .. nextItem.Name
+                    .. " (" .. formatOverviewStatNumber(nextItem.Requirement) .. ")"
+                    .. " • FALTAM " .. formatOverviewStatNumber(remaining)
+                    .. " • AUTO DUMBBELL " .. (RYU_STATE.autoDumbbellEnabled and "ON" or "OFF")
+            else
+                RYU_STATE.FSProgressFill.Size = UDim2.new(1, 0, 1, 0)
+                RYU_STATE.dashboardFSStatusLabel.Text = "WEIGHT VII LIBERADO • ULTIMO PESO"
+                    .. " • FS " .. formatOverviewStatNumber(fsValue)
+                    .. " • AUTO DUMBBELL " .. (RYU_STATE.autoDumbbellEnabled and "ON" or "OFF")
+            end
+        end
     end
 
     if RYU_STATE.dashboardTaskLabel and RYU_STATE.dashboardTaskLabel.Parent then
-        local owner = tostring(RYU_STATE.AUTOMATION_MANAGER.GetOwner())
-        local doingNow = "IDLE • NOTHING QUEUED"
-        if owner == "HUNT" then
-            doingNow = "HUNT • " .. tostring(RYU_STATE.HUNT.CurrentTargetLabel or "SEARCHING")
-        elseif owner == "QUEST" then
-            doingNow = tostring(RYU_STATE.questStatusLabel and RYU_STATE.questStatusLabel.Text or "QUEST ACTIVE")
-        elseif owner == "AREA" then
-            doingNow = "AREA NAVIGATION • TRAINING ZONE"
-        elseif owner == "CHAIN" then
-            doingNow = "CHAIN SELECTION • " .. tostring(RYU_STATE.CHAIN_ROMANS[RYU_STATE.selectedChainLevel] or "I")
-        elseif owner == "RESPAWN" then
-            doingNow = "RESPAWN • RETURN SEQUENCE"
-        elseif owner == "CLAIM" then
-            doingNow = "DAILY / WEEKLY CLAIM"
-        elseif owner == "SATH" then
-            doingNow = "SATH • QUEST INTERACTION"
-        elseif owner == "MONITORANDO" then
-            doingNow = "MONITORING • AUTOMATIONS READY"
-        end
-        RYU_STATE.dashboardTaskLabel.Text = doingNow
+        RYU_STATE.dashboardTaskLabel.Text = getOverviewDoingNow()
     end
 
     local roman = (RYU_STATE.CHAIN_ROMANS or {"I", "II", "III", "IV"})[RYU_STATE.selectedChainLevel] or "I"
@@ -10385,6 +10714,14 @@ RYU_STATE.refreshDashboard = function()
         RYU_STATE.dashboardQuestEtaLabel.Text = "TIME TO FINISH • " .. estimateOverviewQuestEta(now)
     end
 end
+task.spawn(function()
+    while not RYU_STATE.cleaned do
+        if RYU_STATE.blackoutDebloatEnabled and RYU_STATE.homePage and RYU_STATE.homePage.Visible then
+            updateOverviewShardCountdown(os.clock())
+        end
+        task.wait(1.0)
+    end
+end)
 
 task.spawn(function()
     while not RYU_STATE.cleaned do

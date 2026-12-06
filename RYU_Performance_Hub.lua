@@ -1982,8 +1982,17 @@ RYU_STATE.dragGestureConsumed = false
 RYU_STATE.dragGestureSerial = 0
 
 local function ignoreClickAfterWindowDrag()
+    if RYU_STATE.draggingArmed == true then
+        local startedAt = tonumber(RYU_STATE.dragStartedAt) or 0
+        if startedAt > 0 and os.clock() - startedAt < 2.0 then
+            return true
+        end
+        -- Recover from a missed InputEnded so the HUD cannot remain click-locked.
+        RYU_STATE.draggingArmed = false
+        RYU_STATE.draggingActive = false
+        RYU_STATE.dragStartedAt = nil
+    end
     if RYU_STATE.dragGestureConsumed ~= true then return false end
-    if RYU_STATE.draggingArmed == true then return true end
     RYU_STATE.dragGestureConsumed = false
     return true
 end
@@ -9881,6 +9890,7 @@ keepConnection(RYU_STATE.headerDragHandle.InputBegan:Connect(function(input)
     RYU_STATE.draggingArmed = true
     RYU_STATE.draggingActive = false
     RYU_STATE.dragGestureConsumed = false
+    RYU_STATE.dragStartedAt = os.clock()
     RYU_STATE.dragStart = input.Position
     local center = RYU_STATE.window.AbsolutePosition + (RYU_STATE.window.AbsoluteSize * 0.5)
     RYU_STATE.dragStartCenter = Vector2.new(center.X, center.Y)
@@ -9928,6 +9938,7 @@ keepConnection(RYU_STATE.UserInputService.InputEnded:Connect(function(input)
     local moved = RYU_STATE.draggingActive
     RYU_STATE.draggingArmed = false
     RYU_STATE.draggingActive = false
+    RYU_STATE.dragStartedAt = nil
     stopWindowDragSmoothing(true)
     RYU_STATE.dragStart = nil
     RYU_STATE.dragStartCenter = nil
@@ -10318,7 +10329,7 @@ print("[RYU] PERFORMANCE HUB v21.29 CARREGADO")
 print("[RYU] Auto Quest:", RYU_STATE.autoQuestEnabled)
 print("[RYU] Auto Claim Quests:", RYU_STATE.autoClaimQuestsEnabled)
 print("[RYU] Auto Hunt (R only):", RYU_STATE.autoHuntEnabled)
-print("[RYU] Auto Hunt R: ContextAction button -> verified key event; stale foreground state is never trusted.")
+print("[RYU] Auto Hunt R: verified keypress first for fixed farm; ContextAction button is fallback.")
 print("[RYU] Auto Dumbbell v21.21 (slot 6 stays equipped; FS check every 300s):", RYU_STATE.autoDumbbellEnabled)
 print("[RYU] Dumbbell selector: Fist Training2/Fist Training EquipTool -> GUI scan/click -> verified slot-6 fallback")
 print("[RYU] R Stationary tiers 5-6:", RYU_STATE.HUNT.RStationaryTier5, "| selected:", RYU_STATE.HUNT.SelectedTier)
@@ -10352,7 +10363,7 @@ print("[RYU] Auto Quest interval:", RYU_STATE.CONFIG.QUEST_SCAN_INTERVAL)
 print("[RYU] Auto Claim interval:", RYU_STATE.CONFIG.AUTO_CLAIM_SCAN_INTERVAL)
 print("[RYU] Quest objectives: official 30-tier Main Quest catalog + live player stats; GUI read is limited to current tier hint and kill-progress rows.")
 print("[RYU] Quest completion: numeric progress or objective-row completion marker; no ancestor-wide completion inference.")
-print("[RYU] NPC Hunt v21.21: R via ContextAction touch button when present, then verified VirtualUser/VirtualInputManager delivery.")
+print("[RYU] NPC Hunt v21.29: fixed Auto Hunt sends verified R first, then ContextAction fallback; Quest Hunt keeps its existing route.")
 print("[RYU] Chain areas: exact game requirement; Death Grind is never applied to Chain zones.")
 print("[RYU] MS/JF Auto Quest: best eligible weight; W held for movement, five Space taps per JF cycle.")
 print("[RYU] Weight menu delay:", RYU_STATE.CONFIG.WEIGHT_MENU_OPEN_DELAY, "timeout:", RYU_STATE.CONFIG.WEIGHT_MENU_TIMEOUT)

@@ -728,8 +728,8 @@ RYU_STATE.HUNT.TierAutoAnchors = {
     [5] = RYU_STATE.HUNT.AutoAnchorCFrame,
     [6] = CFrame.new(740.613, 2677.087, -2845.988)
         * CFrame.Angles(0, math.rad(-37.569), 0), -- LOOK: 0.610, 0.000, -0.793
-    [7] = CFrame.new(1118.609, 246.615, -2333.948)
-        * CFrame.Angles(0, math.rad(101.924), 0), -- YAW: 101.924 | LOOK: -0.978, -0.000, 0.207
+    [7] = CFrame.new(1127.191, 246.615, -2264.187)
+        * CFrame.Angles(0, math.rad(72.906), 0), -- YAW: 72.906 | LOOK: -0.956, 0.000, -0.294
 }
 
 RYU_STATE.disabledEffects = 0

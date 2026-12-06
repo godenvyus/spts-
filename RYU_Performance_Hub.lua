@@ -9111,6 +9111,57 @@ keepConnection(RYU_STATE.autoAreaPsyButton.MouseButton1Click:Connect(function()
         RYU_STATE.autoAreaFSEnabled = false
         RYU_STATE.lastNavigatedPsyIndex = 0
         setStatus("AREA PSY: PROCURANDO PROXIMA AREA", RYU_STATE.COLORS.Green)
+
+        -- Select the existing PSY hotbar tool with the same background-capable
+        -- input route used elsewhere in RYU. Slot 3 must work while Roblox is minimized.
+        task.spawn(function()
+            task.wait(0.05)
+            if RYU_STATE.cleaned or not RYU_STATE.autoAreaPsyEnabled then return end
+
+            local character = RYU_STATE.player.Character
+            local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+            if not character or not humanoid or humanoid.Health <= 0 then return end
+
+            local psyTool = findTrainingToolForQuest("PSY")
+            if not psyTool then
+                warn("[RYU] Auto Area PSY: Meditate/Psychic tool not found in Character or Backpack.")
+                return
+            end
+
+            if psyTool.Parent == character then
+                RYU_STATE.lastEquippedToolName = psyTool.Name
+                print("[RYU] Auto Area PSY: tool already equipped:", psyTool.Name)
+                return
+            end
+
+            local sent, reason = sendRobloxKeyInput(
+                0x33,
+                Enum.KeyCode.Three,
+                "0x33",
+                0.06
+            )
+            if not sent then
+                warn("[RYU] Auto Area PSY slot 3 input failed:", reason)
+                return
+            end
+
+            local deadline = os.clock() + 1.2
+            repeat
+                if RYU_STATE.cleaned or not RYU_STATE.autoAreaPsyEnabled
+                    or RYU_STATE.player.Character ~= character or humanoid.Health <= 0 then
+                    return
+                end
+                if psyTool.Parent == character then break end
+                task.wait(0.05)
+            until os.clock() >= deadline
+
+            if psyTool.Parent == character then
+                RYU_STATE.lastEquippedToolName = psyTool.Name
+                print("[RYU] Auto Area PSY: slot 3 equipped and confirmed:", psyTool.Name)
+            else
+                warn("[RYU] Auto Area PSY: slot 3 input reached Roblox, but the PSY tool was not equipped.")
+            end
+        end)
     end
     updateAllToggles()
     saveSettings()

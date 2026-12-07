@@ -1745,7 +1745,7 @@ RYU_STATE.chainSelectButton.Position = UDim2.new(1, -14, 0, 49)
 RYU_STATE.chainSelectButton.Size = UDim2.fromOffset(110, 27)
 RYU_STATE.chainSelectButton.TextSize = 9
 
-RYU_STATE.makeControlRow(RYU_STATE.trainPage, 6, "Auto Area BT", "Teleporta quando o BT passa o requisito da area em um incremento do ultimo digito; continua na Chain anterior ate desbloquear a selecionada.", RYU_STATE.autoAreaBTButton)
+RYU_STATE.makeControlRow(RYU_STATE.trainPage, 6, "Auto Area BT", "Teleporta para a melhor area BT/Chain liberada; desativa o Auto Respawn comum e retorna para essa melhor area automaticamente apos morrer.", RYU_STATE.autoAreaBTButton)
 RYU_STATE.makeControlRow(RYU_STATE.trainPage, 7, "Auto Area FS", "Escolhe Rock, Crystal ou God Star conforme FS e desbloqueios.", RYU_STATE.autoAreaFSButton)
 RYU_STATE.makeControlRow(RYU_STATE.trainPage, 8, "Auto Area PSY", "Seleciona a maior area Psychic ja desbloqueada.", RYU_STATE.autoAreaPsyButton)
 RYU_STATE.makeControlRow(RYU_STATE.trainPage, 9, "Death Grind", "O Auto Area BT exige um incremento do ultimo digito do requisito, independentemente deste ajuste.", RYU_STATE.deathGrindButton)

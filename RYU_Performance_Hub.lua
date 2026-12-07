@@ -4702,7 +4702,7 @@ RYU_STATE.SMART_TRAINING.GetActiveBodyAreaList = function(btValue)
     return RYU_STATE.SMART_TRAINING.NormalBodyAreas, "NORMAL", nil
 end
 
-RYU_STATE.PSY_AREAS = {RYU_STATE.PSY_AREAS = {
+RYU_STATE.PSY_AREAS = {
     {Name = "First Lawn", Requirement = 1e6, Position = Vector3.new(-2528, 5486, -537)},
     {Name = "Second Lawn", Requirement = 1e9, Position = Vector3.new(-2564, 5501, -438)},
     {Name = "Bridge", Requirement = 1e12, Position = Vector3.new(-2582, 5516, -500)},

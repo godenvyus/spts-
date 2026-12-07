@@ -580,6 +580,11 @@ if RYU_STATE.autoAreaFSEnabled then
 elseif RYU_STATE.autoAreaBTEnabled then
     RYU_STATE.autoAreaPsyEnabled = false
 end
+if RYU_STATE.autoAreaBTEnabled then
+    -- Auto Area BT owns the respawn return and must not compete with the saved-position system.
+    RYU_STATE.enabled = false
+    RYU_STATE.CONFIG.AUTO_RESPAWN = false
+end
 RYU_STATE.autoInvisibleEnabled = RYU_STATE.CONFIG.AUTO_INVISIBLE
 RYU_STATE.antiAfkEnabled = RYU_STATE.CONFIG.ANTI_AFK
 RYU_STATE.debloatEnabled = RYU_STATE.CONFIG.DEBLOAT
@@ -9088,8 +9093,14 @@ end)
 local function processReturn(record, deadCharacter)
     task.spawn(function()
         local previousCharacter = deadCharacter
+        local function returnIsActive()
+            return not RYU_STATE.cleaned
+                and RYU_STATE.pendingReturn == record
+                and (RYU_STATE.enabled
+                    or (record.ReturnToBestBTArea == true and RYU_STATE.autoAreaBTEnabled == true))
+        end
 
-        while not RYU_STATE.cleaned and RYU_STATE.enabled and RYU_STATE.pendingReturn == record do
+        while returnIsActive() do
             local character = RYU_STATE.player.Character
 
             if character and character ~= previousCharacter then
@@ -9098,7 +9109,7 @@ local function processReturn(record, deadCharacter)
                 local root = character:FindFirstChild("HumanoidRootPart")
                     or character:WaitForChild("HumanoidRootPart", 15)
 
-                if RYU_STATE.cleaned or not RYU_STATE.enabled or RYU_STATE.pendingReturn ~= record then
+                if not returnIsActive() then
                     return
                 end
 
@@ -9107,19 +9118,21 @@ local function processReturn(record, deadCharacter)
                 elseif humanoid and root and humanoid.Health > 0 then
                     local deadline = os.clock() + RYU_STATE.CONFIG.RESPAWN_DELAY
 
-                    while not RYU_STATE.cleaned
-                        and RYU_STATE.enabled
-                        and RYU_STATE.pendingReturn == record
+                    while returnIsActive()
                         and RYU_STATE.player.Character == character
                         and humanoid.Health > 0
                         and os.clock() < deadline do
 
                         local remaining = math.ceil(deadline - os.clock())
-                        setStatus("RETURNING IN " .. remaining .. " SECONDS", RYU_STATE.COLORS.Accent)
+                        if record.ReturnToBestBTArea then
+                            setStatus("AUTO AREA BT • RETORNO EM " .. remaining .. "s", RYU_STATE.COLORS.Accent)
+                        else
+                            setStatus("RETURNING IN " .. remaining .. " SECONDS", RYU_STATE.COLORS.Accent)
+                        end
                         task.wait(0.25)
                     end
 
-                    if RYU_STATE.cleaned or not RYU_STATE.enabled or RYU_STATE.pendingReturn ~= record then
+                    if not returnIsActive() then
                         return
                     end
 
@@ -9133,8 +9146,43 @@ local function processReturn(record, deadCharacter)
                             return
                         end
 
+                        local returnCFrame = record.CFrame
+                        local returnBTIndex = nil
+                        local returnBTMode = nil
+                        local returnBTChainLevel = nil
+
+                        if record.ReturnToBestBTArea then
+                            -- Recalculate from the live BT value after respawn; never restore the old death position.
+                            local currentBT = tonumber(readPlayerStatValue("BT")) or 0
+                            local areaList, areaMode, activeChainLevel =
+                                RYU_STATE.SMART_TRAINING.GetActiveBodyAreaList(currentBT)
+                            local bestIndex = getBestUnlockedAreaIndex(currentBT, areaList, "BT")
+                            if bestIndex <= 0 then bestIndex = 1 end
+
+                            local bestArea = areaList and areaList[bestIndex]
+                            local bestDestination = bestArea and getAreaDestination(bestArea)
+                            if not bestDestination then
+                                RYU_STATE.pendingReturn = nil
+                                RYU_STATE.lastNavigatedBTIndex = 0
+                                setStatus("AUTO AREA BT • NAO FOI POSSIVEL RESOLVER A AREA", RYU_STATE.COLORS.Amber)
+                                warn("[RYU] BT respawn return could not resolve the best unlocked area.")
+                                return
+                            end
+
+                            returnCFrame = bestDestination
+                            returnBTIndex = bestIndex
+                            returnBTMode = areaMode
+                            returnBTChainLevel = activeChainLevel
+                        end
+
+                        if not returnCFrame then
+                            RYU_STATE.pendingReturn = nil
+                            setStatus("RESPAWN RETURN • POSICAO INDISPONIVEL", RYU_STATE.COLORS.Amber)
+                            return
+                        end
+
                         local success = pcall(function()
-                            character:PivotTo(record.CFrame)
+                            character:PivotTo(returnCFrame)
                             root.AssemblyLinearVelocity = Vector3.zero
                             root.AssemblyAngularVelocity = Vector3.zero
                         end)
@@ -9146,9 +9194,22 @@ local function processReturn(record, deadCharacter)
                             return
                         end
 
-                        RYU_STATE.lastAliveCFrame = record.CFrame
+                        RYU_STATE.lastAliveCFrame = returnCFrame
+                        if returnBTIndex then
+                            RYU_STATE.lastNavigatedBTIndex = returnBTIndex
+                            RYU_STATE.AUTOMATION_MANAGER.LastBTAreaMode = returnBTMode == "CHAIN"
+                                and ("CHAIN_" .. tostring(returnBTChainLevel or 0))
+                                or "NORMAL"
+                            RYU_STATE.lastBTPositionCorrectionAt = os.clock()
+                            print("[RYU] Auto Area BT respawn ->", tostring(
+                                (RYU_STATE.SMART_TRAINING.GetActiveBodyAreaList(readPlayerStatValue("BT") or 0) or {})[returnBTIndex]
+                                and RYU_STATE.SMART_TRAINING.GetActiveBodyAreaList(readPlayerStatValue("BT") or 0)[returnBTIndex].Name
+                                or "BT AREA"
+                            ))
+                        else
+                            print("[RYU] Position restored; seated state checked before Chain equip.")
+                        end
                         ensureCharacterStanding(humanoid, 2.0)
-                        print("[RYU] Position restored; seated state checked before Chain equip.")
 
                         local currentBTForChain = readPlayerStatValue("BT") or 0
                         local chainUnlocked = RYU_STATE.SMART_TRAINING.IsSelectedChainUnlocked(currentBTForChain)
@@ -9275,19 +9336,22 @@ local function bindCharacter(character)
 
         RYU_STATE.deathConnection = humanoid.Died:Connect(function()
             RYU_STATE.QUEST_WEIGHT.releaseMotion()
-            if RYU_STATE.cleaned or not RYU_STATE.enabled then return end
+            local returnToBTArea = RYU_STATE.autoAreaBTEnabled == true
+            if RYU_STATE.cleaned or (not RYU_STATE.enabled and not returnToBTArea) then return end
 
-            local savedCFrame = RYU_STATE.lastAliveCFrame
-            if root.Parent then
-                local ok, currentCFrame = pcall(function()
-                    return root.CFrame
-                end)
-                if ok then
-                    savedCFrame = currentCFrame
+            local savedCFrame = nil
+            if not returnToBTArea then
+                savedCFrame = RYU_STATE.lastAliveCFrame
+                if root.Parent then
+                    local ok, currentCFrame = pcall(function()
+                        return root.CFrame
+                    end)
+                    if ok then
+                        savedCFrame = currentCFrame
+                    end
                 end
+                if not savedCFrame then return end
             end
-
-            if not savedCFrame then return end
 
             local currentTool = getEquippedToolName(character)
             if currentTool then
@@ -9298,6 +9362,7 @@ local function bindCharacter(character)
             local record = {
                 CFrame = savedCFrame,
                 ToolName = savedToolName,
+                ReturnToBestBTArea = returnToBTArea,
             }
 
             RYU_STATE.pendingReturn = record
@@ -9307,9 +9372,13 @@ local function bindCharacter(character)
             if RYU_STATE.autoEquipChainEnabled then
                 RYU_STATE.chainSelectionReady = false
             end
-            setStatus("DEATH DETECTED • POSITION SAVED", RYU_STATE.COLORS.Accent)
-
-            print("[RYU] Saved position.")
+            if returnToBTArea then
+                setStatus("DEATH DETECTED • AUTO AREA BT VAI RETORNAR", RYU_STATE.COLORS.Accent)
+                print("[RYU] Death detected; recalculating the best unlocked BT/Chain area after respawn.")
+            else
+                setStatus("DEATH DETECTED • POSITION SAVED", RYU_STATE.COLORS.Accent)
+                print("[RYU] Saved position.")
+            end
             if savedToolName then
                 print("[RYU] Saved tool:", savedToolName)
             end
@@ -9407,7 +9476,15 @@ end)
 
 keepConnection(RYU_STATE.respawnButton.MouseButton1Click:Connect(function()
     if blockCompetingToggleDuringHunt() then return end
-        if ignoreClickAfterWindowDrag() then return end
+    if ignoreClickAfterWindowDrag() then return end
+    if RYU_STATE.autoAreaBTEnabled then
+        RYU_STATE.enabled = false
+        RYU_STATE.CONFIG.AUTO_RESPAWN = false
+        updateAllToggles()
+        saveSettings()
+        setStatus("AUTO AREA BT JA INCLUI RETORNO AUTOMATICO APOS MORTE", RYU_STATE.COLORS.Green)
+        return
+    end
     RYU_STATE.enabled = not RYU_STATE.enabled
 
     if not RYU_STATE.enabled then
@@ -9520,21 +9597,32 @@ end
 
 keepConnection(RYU_STATE.autoAreaBTButton.MouseButton1Click:Connect(function()
     if blockCompetingToggleDuringHunt() then return end
-        if ignoreClickAfterWindowDrag() then return end
+    if ignoreClickAfterWindowDrag() then return end
     RYU_STATE.autoAreaBTEnabled = not RYU_STATE.autoAreaBTEnabled
     if RYU_STATE.autoAreaBTEnabled then
+        -- Auto Area BT replaces the old saved-position Auto Respawn.
+        RYU_STATE.enabled = false
+        RYU_STATE.CONFIG.AUTO_RESPAWN = false
+        RYU_STATE.pendingReturn = nil
+
         RYU_STATE.autoAreaFSEnabled = false
         RYU_STATE.autoAreaPsyEnabled = false
         RYU_STATE.lastNavigatedBTIndex = 0
         RYU_STATE.AUTOMATION_MANAGER.LastBTAreaMode = nil
+        RYU_STATE.lastBTPositionCorrectionAt = 0
         if not RYU_STATE.autoEquipChainEnabled then
-            RYU_STATE.chainSelectionReady = true -- User is responsible for equipping the selected Chain manually.
+            RYU_STATE.chainSelectionReady = true -- User keeps the selected Chain equipped manually.
         end
-        setStatus("AREA BT: PROCURANDO AREA NORMAL OU CHAIN DISPONIVEL", RYU_STATE.COLORS.Green)
+        setStatus("AUTO AREA BT ON • RETORNO POS-MORTE INTEGRADO", RYU_STATE.COLORS.Green)
+    else
+        if RYU_STATE.pendingReturn and RYU_STATE.pendingReturn.ReturnToBestBTArea then
+            RYU_STATE.pendingReturn = nil
+        end
+        setStatus("AUTO AREA BT DESATIVADO", RYU_STATE.COLORS.Sub)
     end
     updateAllToggles()
     saveSettings()
-    print("[RYU] Auto Area BT:", RYU_STATE.autoAreaBTEnabled and "ON" or "OFF")
+    print("[RYU] Auto Area BT:", RYU_STATE.autoAreaBTEnabled and "ON • BT RESPAWN ON" or "OFF")
 end))
 
 keepConnection(RYU_STATE.autoAreaPsyButton.MouseButton1Click:Connect(function()

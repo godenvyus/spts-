@@ -5303,14 +5303,45 @@ local function evaluateAutoAreaFS(statValue)
     teleportToTrainingArea("FS", bestIndex, targetArea)
 end
 
--- Low-frequency area monitor only. Auto Chain runs solely after the return teleport.
+-- Low-frequency area monitor only. Each route is isolated so one transient
+-- Roblox/Workspace error cannot terminate BT progression or the respawn fallback.
+local areaMonitorLastErrorAt = {}
+local function runAreaMonitorRoute(routeName, callback)
+    local ok, err = pcall(callback)
+    if ok then return true end
+
+    local now = os.clock()
+    if now - (areaMonitorLastErrorAt[routeName] or 0) >= 10 then
+        areaMonitorLastErrorAt[routeName] = now
+        warn("[RYU] Auto Area " .. routeName .. " monitor error; retrying:", err)
+    end
+
+    if routeName == "BT" and RYU_STATE.areaBTStatusLabel and RYU_STATE.areaBTStatusLabel.Parent then
+        RYU_STATE.areaBTStatusLabel.Text = "BT: MONITOR ERROR • RETRYING"
+        RYU_STATE.areaBTStatusLabel.TextColor3 = RYU_STATE.COLORS.Amber
+    end
+    return false
+end
+
 task.spawn(function()
     while not RYU_STATE.cleaned do
-        if (RYU_STATE.autoAreaBTEnabled or RYU_STATE.autoAreaFSEnabled or RYU_STATE.autoAreaPsyEnabled)
-            and not RYU_STATE.AUTOMATION_MANAGER.IsBlocked("AREA") then
-            if RYU_STATE.autoAreaBTEnabled then evaluateAutoAreaBT(readPlayerStatValue("BT")) end
-            if RYU_STATE.autoAreaFSEnabled then evaluateAutoAreaFS(readPlayerStatValue("FS")) end
-            if RYU_STATE.autoAreaPsyEnabled then evaluateAutoAreaPsy(readPlayerStatValue("PSY")) end
+        local ownerBlocked = RYU_STATE.AUTOMATION_MANAGER.IsBlocked("AREA")
+        if not ownerBlocked then
+            if RYU_STATE.autoAreaBTEnabled then
+                runAreaMonitorRoute("BT", function()
+                    evaluateAutoAreaBT(readPlayerStatValue("BT"))
+                end)
+            end
+            if RYU_STATE.autoAreaFSEnabled then
+                runAreaMonitorRoute("FS", function()
+                    evaluateAutoAreaFS(readPlayerStatValue("FS"))
+                end)
+            end
+            if RYU_STATE.autoAreaPsyEnabled then
+                runAreaMonitorRoute("PSY", function()
+                    evaluateAutoAreaPsy(readPlayerStatValue("PSY"))
+                end)
+            end
         end
         task.wait(RYU_STATE.CONFIG.AUTO_AREA_SCAN_INTERVAL)
     end
@@ -9155,6 +9186,7 @@ end)
 
 local function processReturn(record, deadCharacter)
     task.spawn(function()
+        local returnOk, returnError = pcall(function()
         local previousCharacter = deadCharacter
         local function returnIsActive()
             return not RYU_STATE.cleaned
@@ -9178,7 +9210,10 @@ local function processReturn(record, deadCharacter)
 
                 if character ~= RYU_STATE.player.Character then
                     previousCharacter = character
-                elseif humanoid and root and humanoid.Health > 0 then
+                elseif not humanoid or not root then
+                    -- Keep retrying this same Character if Roblox finishes assembling it late.
+                    task.wait(0.25)
+                elseif humanoid.Health > 0 then
                     local deadline = os.clock() + RYU_STATE.CONFIG.RESPAWN_DELAY
 
                     while returnIsActive()
@@ -9330,6 +9365,20 @@ local function processReturn(record, deadCharacter)
             end
 
             task.wait(0.15)
+        end
+        end)
+
+        if not returnOk then
+            warn("[RYU] Respawn return cycle failed:", returnError)
+            if RYU_STATE.pendingReturn == record then
+                RYU_STATE.pendingReturn = nil
+            end
+            if record.ReturnToBestBTArea and RYU_STATE.autoAreaBTEnabled then
+                RYU_STATE.lastNavigatedBTIndex = 0
+                RYU_STATE.AUTOMATION_MANAGER.LastBTAreaMode = nil
+                RYU_STATE.lastBTPositionCorrectionAt = 0
+                setStatus("AUTO AREA BT • RETRYING AFTER RETURN ERROR", RYU_STATE.COLORS.Amber)
+            end
         end
     end)
 end

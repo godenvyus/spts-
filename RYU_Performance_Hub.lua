@@ -9636,11 +9636,16 @@ local function processReturn(record, deadCharacter)
                                 tostring(bestArea.Name),
                                 formatBTRequirementValue(threshold, bestArea.Requirement, bestArea.EntryDecimals)
                             ))
-                            if RYU_STATE.autoEquipChainEnabled and not selectedChainBeforeReturn
-                                and areaMode == "CHAIN" then
+                            if RYU_STATE.autoEquipChainEnabled and areaMode == "CHAIN"
+                                and (not selectedChainBeforeReturn
+                                    or RYU_STATE.autoChainReadyLevel ~= activeChainLevel) then
+                                RYU_STATE.chainSelectionReady = false
+                                RYU_STATE.autoChainReadyCharacter = nil
+                                RYU_STATE.autoChainReadyLevel = nil
                                 RYU_STATE.pendingReturn = nil
                                 RYU_STATE.lastNavigatedBTIndex = 0
-                                setStatus("AUTO AREA BT • AGUARDANDO CHAIN CONFIRMADA", RYU_STATE.COLORS.Amber)
+                                RYU_STATE.AUTOMATION_MANAGER.LastBTAreaMode = nil
+                                setStatus("AUTO CHAIN • BT MUDOU • RESELECIONANDO ANTES DO RETORNO", RYU_STATE.COLORS.Amber)
                                 return
                             end
                         end
@@ -9744,7 +9749,6 @@ local function processReturn(record, deadCharacter)
                             end)
                         end
 
-                        return
                         return
                     end
                 else

@@ -9150,6 +9150,7 @@ local function processReturn(record, deadCharacter)
                         local returnBTIndex = nil
                         local returnBTMode = nil
                         local returnBTChainLevel = nil
+                        local returnBTAreaName = nil
 
                         if record.ReturnToBestBTArea then
                             -- Recalculate from the live BT value after respawn; never restore the old death position.
@@ -9173,6 +9174,7 @@ local function processReturn(record, deadCharacter)
                             returnBTIndex = bestIndex
                             returnBTMode = areaMode
                             returnBTChainLevel = activeChainLevel
+                            returnBTAreaName = bestArea.Name
                         end
 
                         if not returnCFrame then
@@ -9201,11 +9203,7 @@ local function processReturn(record, deadCharacter)
                                 and ("CHAIN_" .. tostring(returnBTChainLevel or 0))
                                 or "NORMAL"
                             RYU_STATE.lastBTPositionCorrectionAt = os.clock()
-                            print("[RYU] Auto Area BT respawn ->", tostring(
-                                (RYU_STATE.SMART_TRAINING.GetActiveBodyAreaList(readPlayerStatValue("BT") or 0) or {})[returnBTIndex]
-                                and RYU_STATE.SMART_TRAINING.GetActiveBodyAreaList(readPlayerStatValue("BT") or 0)[returnBTIndex].Name
-                                or "BT AREA"
-                            ))
+                            print("[RYU] Auto Area BT respawn ->", tostring(returnBTAreaName or "BT AREA"))
                         else
                             print("[RYU] Position restored; seated state checked before Chain equip.")
                         end
@@ -9631,6 +9629,9 @@ keepConnection(RYU_STATE.autoAreaPsyButton.MouseButton1Click:Connect(function()
     RYU_STATE.autoAreaPsyEnabled = not RYU_STATE.autoAreaPsyEnabled
     if RYU_STATE.autoAreaPsyEnabled then
         RYU_STATE.autoAreaBTEnabled = false
+        if RYU_STATE.pendingReturn and RYU_STATE.pendingReturn.ReturnToBestBTArea then
+            RYU_STATE.pendingReturn = nil
+        end
         RYU_STATE.autoAreaFSEnabled = false
         RYU_STATE.lastNavigatedPsyIndex = 0
         setStatus("AREA PSY: PROCURANDO PROXIMA AREA", RYU_STATE.COLORS.Green)
@@ -9697,6 +9698,9 @@ keepConnection(RYU_STATE.autoAreaFSButton.MouseButton1Click:Connect(function()
     RYU_STATE.autoAreaFSEnabled = not RYU_STATE.autoAreaFSEnabled
     if RYU_STATE.autoAreaFSEnabled then
         RYU_STATE.autoAreaBTEnabled = false
+        if RYU_STATE.pendingReturn and RYU_STATE.pendingReturn.ReturnToBestBTArea then
+            RYU_STATE.pendingReturn = nil
+        end
         RYU_STATE.autoAreaPsyEnabled = false
         RYU_STATE.lastNavigatedFSIndex = 0
         setStatus("AREA FS: CALCULANDO MELHOR AREA DISPONIVEL", RYU_STATE.COLORS.Green)

@@ -648,7 +648,7 @@ RYU_STATE.HUNT_TIER_OPTIONS = {
     [5] = {Name = "THE BOLT", Area = "Old Runic", InternalIndex = 5, AreaKey = "oldrunic", FixedRAutoFire = true},
     [6] = {Name = "PRIMAL", Area = "Sky Hideout", InternalIndex = 6, AreaKey = "skyhideout", FixedRAutoFire = true},
     [7] = {Name = "ROGUE", Area = "Fire and Ice", InternalIndex = 7, AreaKey = "fireandice", FixedRAutoFire = true},
-    [8] = {Name = "SLAYER", Area = "Fire and Ice", InternalIndex = 8, AreaKey = "fireandice"},
+    [8] = {Name = "SLAYER + ROGUE", Area = "Fire and Ice", InternalIndex = 9, AreaKey = "fireandice", FixedRAutoFire = true},
     [9] = {Name = "CHAMPION", Area = "Volcano", InternalIndex = 10, AreaKey = "volcano"},
     [10] = {Name = "OVERLORD", Area = "Volcano", InternalIndex = 11, AreaKey = "volcano"},
 }
@@ -730,6 +730,8 @@ RYU_STATE.HUNT.TierAutoAnchors = {
         * CFrame.Angles(0, math.rad(-37.569), 0), -- LOOK: 0.610, 0.000, -0.793
     [7] = CFrame.new(1127.191, 246.615, -2264.187)
         * CFrame.Angles(0, math.rad(72.906), 0), -- YAW: 72.906 | LOOK: -0.956, 0.000, -0.294
+    [8] = CFrame.new(979.945, 247.553, -2296.693)
+        * CFrame.Angles(0, math.rad(33.278), 0), -- YAW: 33.278 | LOOK: -0.549, 0.000, -0.836
 }
 
 RYU_STATE.disabledEffects = 0
@@ -1937,7 +1939,7 @@ RYU_STATE.huntPage = RYU_STATE.makePage("HUNT")
 RYU_STATE.makeSection(
     RYU_STATE.huntPage,
     "NPC HUNT",
-    "TELEPORTE FIXO • TIERS 5–7 • R AUTOMATICO SEM MOVER A CAMERA.",
+    "TELEPORTE FIXO • TIERS 5–8 • TIER 8 COM SLAYER + ROGUE • R AUTOMATICO.",
     1
 )
 RYU_STATE.autoHuntButton = RYU_STATE.makeControlButton("AUTO HUNT: OFF", RYU_STATE.huntPage)
@@ -8431,6 +8433,7 @@ do
         hunt.NextBringAt = now + 0.16
 
         local preferredTier = profile and profile.InternalIndex or nil
+        local combinedRogueSlayer = preferredTier == 9
         local candidates = {}
         for index = 1, #hunt.Cache do
             local entry = hunt.Cache[index]
@@ -8440,18 +8443,27 @@ do
             if model and model.Parent and humanoid and humanoid.Parent and humanoid.Health > 0
                 and npcRoot and npcRoot.Parent then
                 local distance = (npcRoot.Position - root.Position).Magnitude
-                local isPreferred = preferredTier ~= nil and entry.Tier == preferredTier
+                local isPreferred = combinedRogueSlayer
+                    and (entry.Tier == 7 or entry.Tier == 8)
+                    or (preferredTier ~= nil and entry.Tier == preferredTier)
+                local priority = combinedRogueSlayer
+                    and (entry.Tier == 8 and 0 or entry.Tier == 7 and 1 or 2)
+                    or 0
                 if distance <= 800 and (not hunt.BringOnlySelected or isPreferred) then
                     table.insert(candidates, {
                         Entry = entry,
                         Distance = distance,
                         IsPreferred = isPreferred,
+                        Priority = priority,
                     })
                 end
             end
         end
 
         table.sort(candidates, function(a, b)
+            if combinedRogueSlayer and a.Priority ~= b.Priority then
+                return a.Priority < b.Priority
+            end
             if a.IsPreferred ~= b.IsPreferred then
                 return a.IsPreferred
             end
@@ -8483,7 +8495,14 @@ do
             local npcRoot = entry.Root
             if model and model.Parent and humanoid and humanoid.Parent and humanoid.Health > 0
                 and npcRoot and npcRoot.Parent then
-                local spread = ((index - 1) - ((maxPull - 1) * 0.5)) * 2.5
+                local spread
+                if combinedRogueSlayer then
+                    -- Slayers occupy the center lanes first; Rogue NPCs are placed around them.
+                    local priorityOffsets = {0, -2.5, 2.5, -5, 5, -7.5, 7.5, -10}
+                    spread = priorityOffsets[index] or (-(index - 1) * 2.5)
+                else
+                    spread = ((index - 1) - ((maxPull - 1) * 0.5)) * 2.5
+                end
                 local destination = bringCenter + rightVector * spread
                 local destinationCFrame = CFrame.lookAt(
                     destination,

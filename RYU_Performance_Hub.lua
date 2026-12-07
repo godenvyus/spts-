@@ -5261,7 +5261,7 @@ local function updateAreaStatus(statKey, statValue, areaList, lastIndex, activeC
             local nextRoman = RYU_STATE.CHAIN_ROMANS[nextChainLevel] or tostring(nextChainLevel)
             if RYU_STATE.autoEquipChainEnabled and canEquipAt then
                 statusLabel.Text = string.format(
-                    "BT [%s]: %s | PROX CHAIN %s • EQUIPA %s • AREA %s @ %s",
+                    "BT [%s]: %s | PROX CHAIN %s • LIBERA PARA EQUIPAR %s • AREA %s @ %s",
                     currentAreaType, currentName, nextRoman, formatStatNumber(canEquipAt),
                     nextChainArea.Name,
                     formatBTRequirementValue(nextChainRequirement, nextChainArea.Requirement, nextChainArea.EntryDecimals)
@@ -9877,6 +9877,10 @@ keepConnection(RYU_STATE.chainButton.MouseButton1Click:Connect(function()
         RYU_STATE.autoAreaPsyEnabled = false
         RYU_STATE.enabled = false
         RYU_STATE.CONFIG.AUTO_RESPAWN = false
+        if RYU_STATE.pendingReturn then
+            RYU_STATE.pendingReturn.ReturnToBestBTArea = true
+            RYU_STATE.pendingReturn.CFrame = nil
+        end
         RYU_STATE.lastNavigatedBTIndex = 0
         RYU_STATE.AUTOMATION_MANAGER.LastBTAreaMode = nil
         RYU_STATE.lastBTPositionCorrectionAt = 0

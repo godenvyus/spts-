@@ -1667,14 +1667,77 @@ RYU_STATE.uiStroke(RYU_STATE.overviewPanel, Color3.fromRGB(68, 68, 68), 1, 0.12)
 RYU_STATE.overviewScale = RYU_STATE.uiCreate("UIScale", {Scale = 1}, RYU_STATE.overviewPanel)
 
 local overviewViewport = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize or Vector2.new(1280, 720)
--- Keep the same responsive fit, but render the entire Overview at 60% of its former size.
+-- Keep the same responsive fit, but render the entire Overview at 72% of its former size.
 -- This changes only presentation scale; all cards, text, counters and interactions stay intact.
-local overviewCompactScale = 0.60
-RYU_STATE.overviewScale.Scale = math.clamp(
+local overviewCompactScale = 0.72
+local overviewFitScale = math.clamp(
     math.min((overviewViewport.X - 36) / 860, (overviewViewport.Y - 36) / 660),
     0.55,
     1
-) * overviewCompactScale
+)
+RYU_STATE.overviewScale.Scale = overviewFitScale * overviewCompactScale
+RYU_STATE.overviewResizeMinScale = overviewFitScale * 0.40
+RYU_STATE.overviewResizeMaxScale = overviewFitScale
+
+-- A dedicated bottom-right grip resizes only the Overview UIScale.
+RYU_STATE.overviewResizeGrip = RYU_STATE.uiCreate("TextButton", {
+    Name = "OverviewResizeGrip",
+    AnchorPoint = Vector2.new(1, 1),
+    Position = UDim2.new(1, -7, 1, -7),
+    Size = UDim2.fromOffset(30, 30),
+    BackgroundColor3 = Color3.fromRGB(30, 30, 30),
+    BackgroundTransparency = 0.12,
+    BorderSizePixel = 0,
+    Text = "◢",
+    TextColor3 = Color3.fromRGB(190, 190, 190),
+    TextSize = 17,
+    Font = Enum.Font.GothamBold,
+    AutoButtonColor = false,
+    Active = true,
+    ZIndex = 20,
+}, RYU_STATE.overviewPanel)
+RYU_STATE.uiRound(RYU_STATE.overviewResizeGrip, 6)
+RYU_STATE.uiStroke(RYU_STATE.overviewResizeGrip, Color3.fromRGB(82, 82, 82), 1, 0.18)
+
+RYU_STATE.overviewResizeDragging = false
+RYU_STATE.overviewResizeStart = nil
+RYU_STATE.overviewResizeStartScale = nil
+
+keepConnection(RYU_STATE.overviewResizeGrip.InputBegan:Connect(function(input)
+    if input.UserInputType ~= Enum.UserInputType.MouseButton1
+        and input.UserInputType ~= Enum.UserInputType.Touch then
+        return
+    end
+    RYU_STATE.overviewResizeDragging = true
+    RYU_STATE.overviewResizeStart = input.Position
+    RYU_STATE.overviewResizeStartScale = RYU_STATE.overviewScale.Scale
+end))
+
+keepConnection(RYU_STATE.UserInputService.InputChanged:Connect(function(input)
+    if not RYU_STATE.overviewResizeDragging then return end
+    if input.UserInputType ~= Enum.UserInputType.MouseMovement
+        and input.UserInputType ~= Enum.UserInputType.Touch then
+        return
+    end
+    local delta = input.Position - RYU_STATE.overviewResizeStart
+    local scaleDelta = (delta.X + delta.Y) / (860 + 660)
+    RYU_STATE.overviewScale.Scale = math.clamp(
+        RYU_STATE.overviewResizeStartScale + scaleDelta,
+        RYU_STATE.overviewResizeMinScale,
+        RYU_STATE.overviewResizeMaxScale
+    )
+end))
+
+keepConnection(RYU_STATE.UserInputService.InputEnded:Connect(function(input)
+    if not RYU_STATE.overviewResizeDragging then return end
+    if input.UserInputType ~= Enum.UserInputType.MouseButton1
+        and input.UserInputType ~= Enum.UserInputType.Touch then
+        return
+    end
+    RYU_STATE.overviewResizeDragging = false
+    RYU_STATE.overviewResizeStart = nil
+    RYU_STATE.overviewResizeStartScale = nil
+end))
 
 RYU_STATE.overviewTitle = RYU_STATE.uiLabel(
     RYU_STATE.overviewPanel,

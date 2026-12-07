@@ -4667,9 +4667,7 @@ getBestAutoChainLevel = function(btValue)
         local chainAreas = RYU_STATE.CHAIN_BODY_AREAS[chainLevel]
         local firstArea = chainAreas and chainAreas[1]
         if firstArea then
-            local entryRequirement = firstArea.Requirement
-                + getBTOneDigitStep(firstArea.Requirement, firstArea.EntryDecimals)
-            if btValue >= entryRequirement then return chainLevel end
+            if meetsBTEntryRequirement(btValue, firstArea) then return chainLevel end
         end
     end
     return nil
@@ -4693,8 +4691,7 @@ RYU_STATE.SMART_TRAINING.GetActiveBodyAreaList = function(btValue)
         for chainLevel = selectedLevel, 1, -1 do
             local chainAreas = RYU_STATE.CHAIN_BODY_AREAS[chainLevel]
             local firstArea = chainAreas and chainAreas[1]
-            local required = firstArea and firstArea.Requirement
-            if required and btValue >= required + getBTOneDigitStep(required, firstArea.EntryDecimals) then
+            if firstArea and meetsBTEntryRequirement(btValue, firstArea) then
                 return chainAreas, "CHAIN", chainLevel
             end
         end
@@ -4766,6 +4763,14 @@ local function getAreaEntryRequirement(statKey, area)
     return area.Requirement
 end
 
+-- Keep the one-last-digit BT gate, but absorb only floating-point representation noise.
+local function meetsBTEntryRequirement(btValue, area)
+    if type(btValue) ~= "number" or not area then return false end
+    local threshold = getAreaEntryRequirement("BT", area)
+    local tolerance = math.max(math.abs(threshold) * 1e-12, 1e-12)
+    return btValue + tolerance >= threshold
+end
+
 local function getBestUnlockedAreaIndex(statValue, areaList, statKey)
     local bestIndex = 0
     if type(statValue) ~= "number" then
@@ -4774,7 +4779,10 @@ local function getBestUnlockedAreaIndex(statValue, areaList, statKey)
 
     for index, area in ipairs(areaList) do
         local threshold = getAreaEntryRequirement(statKey, area)
-        if statValue >= threshold then
+        local reached = statKey == "BT"
+            and meetsBTEntryRequirement(statValue, area)
+            or statValue >= threshold
+        if reached then
             bestIndex = index
         else
             break

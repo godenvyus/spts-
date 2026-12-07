@@ -9975,7 +9975,7 @@ end))
 RYU_STATE.draggingArmed = false
 RYU_STATE.draggingActive = false
 RYU_STATE.dragStart = nil
-RYU_STATE.dragStartCenter = nil
+RYU_STATE.dragStartPosition = nil
 RYU_STATE.dragTarget = nil
 RYU_STATE.dragStartedAt = nil
 RYU_STATE.dragGestureConsumed = false
@@ -10027,15 +10027,12 @@ local function beginWindowDrag(input)
     RYU_STATE.dragGestureConsumed = false
     RYU_STATE.dragStartedAt = os.clock()
     RYU_STATE.dragStart = input.Position
+    RYU_STATE.dragStartPosition = RYU_STATE.window.Position
+    RYU_STATE.dragTarget = RYU_STATE.dragStartPosition
 
-    local center = RYU_STATE.window.AbsolutePosition + (RYU_STATE.window.AbsoluteSize * 0.5)
-    RYU_STATE.dragStartCenter = Vector2.new(center.X, center.Y)
-    RYU_STATE.dragTarget = clampWindowCenter(RYU_STATE.dragStartCenter)
-
-    -- WORST's card starts centered in offsets; RYU can start in Scale units.
-    -- Normalize the ghost to the real screen-space center to avoid a jump.
+    -- Exact WORST behavior: ghost begins at the card's original UDim2 position.
     RYU_STATE.dragGhost.Size = RYU_STATE.window.Size
-    RYU_STATE.dragGhost.Position = UDim2.fromOffset(center.X, center.Y)
+    RYU_STATE.dragGhost.Position = RYU_STATE.dragStartPosition
     RYU_STATE.dragGhostScale.Scale = RYU_STATE.windowScale.Scale
     RYU_STATE.dragGhost.BackgroundTransparency = 1
     RYU_STATE.dragGhostStroke.Transparency = 1
@@ -10059,9 +10056,15 @@ keepConnection(RYU_STATE.UserInputService.InputChanged:Connect(function(input)
 
     RYU_STATE.draggingActive = true
     RYU_STATE.dragGestureConsumed = true
-    local target = clampWindowCenter(RYU_STATE.dragStartCenter + delta)
+    local startPosition = RYU_STATE.dragStartPosition
+    local target = UDim2.new(
+        startPosition.X.Scale,
+        startPosition.X.Offset + delta.X,
+        startPosition.Y.Scale,
+        startPosition.Y.Offset + delta.Y
+    )
     RYU_STATE.dragTarget = target
-    RYU_STATE.dragGhost.Position = UDim2.fromOffset(target.X, target.Y)
+    RYU_STATE.dragGhost.Position = target
 
     if not RYU_STATE.dragGhost.Visible then
         RYU_STATE.dragGhost.Visible = true
@@ -10084,20 +10087,14 @@ keepConnection(RYU_STATE.UserInputService.InputEnded:Connect(function(input)
     RYU_STATE.draggingActive = false
     RYU_STATE.dragStartedAt = nil
     RYU_STATE.dragStart = nil
-    RYU_STATE.dragStartCenter = nil
+    RYU_STATE.dragStartPosition = nil
     RYU_STATE.dragTarget = nil
 
     if moved and target then
-        target = clampWindowCenter(target)
-        local viewport = getHudViewportSize()
-        local normalizedPosition = UDim2.fromScale(
-            math.clamp(target.X / math.max(1, viewport.X), 0, 1),
-            math.clamp(target.Y / math.max(1, viewport.Y), 0, 1)
-        )
         RYU_STATE.uiTween(
             RYU_STATE.window,
             {
-                Position = normalizedPosition,
+                Position = target,
                 BackgroundColor3 = RYU_STATE.COLORS.Background,
             },
             0.35,
@@ -10132,7 +10129,7 @@ keepConnection(RYU_STATE.UserInputService.WindowFocusReleased:Connect(function()
     RYU_STATE.draggingActive = false
     RYU_STATE.dragStartedAt = nil
     RYU_STATE.dragStart = nil
-    RYU_STATE.dragStartCenter = nil
+    RYU_STATE.dragStartPosition = nil
     RYU_STATE.dragTarget = nil
     RYU_STATE.dragGestureConsumed = false
     RYU_STATE.dragGhost.Visible = false

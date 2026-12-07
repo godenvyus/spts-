@@ -56,7 +56,7 @@ RYU_STATE.AJUSTES = {
     AUTO_CLAIM_QUESTS = false,
     AUTO_INVISIBLE = true,
     ANTI_AFK = true,
-    DEBLOAT = true,
+    DEBLOAT = false, -- Debloat manual: sempre inicia OFF a cada nova injecao.
     MODO_PRETO_DEBLOAT = false, -- Ativa tela preta + debloat visual maximo.
     AUTO_HUNT = false,
     AUTO_DUMBBELL = false,
@@ -315,9 +315,8 @@ if RYU_STATE.savedSettings then
     if type(RYU_STATE.savedSettings.AntiAfkInterval) == "number" then
         RYU_STATE.CONFIG.ANTI_AFK_INTERVAL = math.clamp(RYU_STATE.savedSettings.AntiAfkInterval, 20, 30)
     end
-    if type(RYU_STATE.savedSettings.Debloat) == "boolean" then
-        RYU_STATE.CONFIG.DEBLOAT = RYU_STATE.savedSettings.Debloat
-    end
+    -- Debloat e uma escolha apenas da sessao atual; nao restaurar ON de um JSON antigo.
+    RYU_STATE.CONFIG.DEBLOAT = false
     if type(RYU_STATE.savedSettings.BlackoutDebloat) == "boolean" then
         RYU_STATE.CONFIG.BLACKOUT_DEBLOAT = RYU_STATE.savedSettings.BlackoutDebloat
     end
@@ -1917,13 +1916,15 @@ RYU_STATE.activeQuestProgressLabel = RYU_STATE.uiLabel(RYU_STATE.activeQuestCard
 -- System page
 RYU_STATE.makeSection(RYU_STATE.systemPage, "SYSTEM & PERFORMANCE", "Ajustes locais, interface e manutencao do cliente.", 1)
 RYU_STATE.antiAfkButton = RYU_STATE.makeControlButton("ANTI-AFK: ON", RYU_STATE.systemPage)
-RYU_STATE.performanceModeButton = RYU_STATE.makeControlButton("DEBLOAT + TELA PRETA: OFF", RYU_STATE.systemPage)
+RYU_STATE.debloatButton = RYU_STATE.makeControlButton("DEBLOAT: OFF", RYU_STATE.systemPage)
+RYU_STATE.performanceModeButton = RYU_STATE.makeControlButton("TELA PRETA + DEBLOAT MAXIMO: OFF", RYU_STATE.systemPage)
 RYU_STATE.makeControlRow(RYU_STATE.systemPage, 2, "Anti-AFK", "Move o mouse virtual dentro do Roblox, inclusive minimizado; watchdog + Player.Idled.", RYU_STATE.antiAfkButton)
-RYU_STATE.makeControlRow(RYU_STATE.systemPage, 3, "Debloat + Tela Preta", "Desativa efeitos visuais locais e mostra a camada preta RYU.", RYU_STATE.performanceModeButton)
-RYU_STATE.systemInfoCard = RYU_STATE.makeCard(RYU_STATE.systemPage, 4, 158)
+RYU_STATE.makeControlRow(RYU_STATE.systemPage, 3, "Debloat", "Reduz efeitos visuais e sombras locais. Inicia OFF; ative manualmente quando quiser.", RYU_STATE.debloatButton)
+RYU_STATE.makeControlRow(RYU_STATE.systemPage, 4, "Tela Preta + Debloat Maximo", "Desativa a renderizacao 3D e usa a camada preta RYU.", RYU_STATE.performanceModeButton)
+RYU_STATE.systemInfoCard = RYU_STATE.makeCard(RYU_STATE.systemPage, 5, 158)
 RYU_STATE.uiLabel(RYU_STATE.systemInfoCard, "CONFIGURACOES SALVAS", UDim2.fromOffset(14, 9), UDim2.new(1, -28, 0, 17), 9, RYU_STATE.COLORS.Sub, Enum.Font.GothamBold)
 RYU_STATE.persistenceLabel = RYU_STATE.uiLabel(RYU_STATE.systemInfoCard, "STATUS: " .. tostring(RYU_STATE.persistenceStatus or "READY"), UDim2.fromOffset(14, 32), UDim2.new(1, -28, 0, 16), 10, RYU_STATE.COLORS.Text, Enum.Font.GothamBold)
-RYU_STATE.uiLabel(RYU_STATE.systemInfoCard, "As opcoes ON/OFF e a Chain escolhida ficam no JSON do Real.", UDim2.fromOffset(14, 53), UDim2.new(1, -28, 0, 26), 9, RYU_STATE.COLORS.Sub, Enum.Font.GothamMedium).TextWrapped = true
+RYU_STATE.uiLabel(RYU_STATE.systemInfoCard, "O Debloat manual sempre inicia OFF ao injetar. As demais opcoes ficam salvas no JSON do Real.", UDim2.fromOffset(14, 53), UDim2.new(1, -28, 0, 26), 9, RYU_STATE.COLORS.Sub, Enum.Font.GothamMedium).TextWrapped = true
 RYU_STATE.antiAfkStatusLabel = RYU_STATE.uiLabel(RYU_STATE.systemInfoCard, "ANTI-AFK: AGUARDANDO", UDim2.fromOffset(14, 91), UDim2.new(1, -28, 0, 17), 9, RYU_STATE.COLORS.Text, Enum.Font.GothamBold)
 RYU_STATE.autoReconnectStatusLabel = RYU_STATE.uiLabel(RYU_STATE.systemInfoCard, "AUTO RECONNECT: ON", UDim2.fromOffset(14, 111), UDim2.new(1, -28, 0, 15), 8, RYU_STATE.COLORS.Text, Enum.Font.GothamBold)
 RYU_STATE.autoExecuteStatusLabel = RYU_STATE.uiLabel(RYU_STATE.systemInfoCard, "AUTO EXECUTE: ON", UDim2.fromOffset(14, 130), UDim2.new(1, -28, 0, 15), 8, RYU_STATE.COLORS.Text, Enum.Font.GothamBold)
@@ -1968,40 +1969,40 @@ RYU_STATE.makeDelayControl = function(parent, order, title, description, configK
     return box
 end
 
-RYU_STATE.delaySection = RYU_STATE.makeSection(RYU_STATE.systemPage, "TEMPOS E INTERVALOS", "Edite os valores aqui; as alteracoes ficam salvas automaticamente.", 5)
-RYU_STATE.delaySection.LayoutOrder = 5
-RYU_STATE.makeDelayControl(RYU_STATE.systemPage, 6, "Atraso do respawn", "Tempo depois que o personagem nasce antes de voltar.", "RESPAWN_DELAY", 0.5, 60)
-RYU_STATE.makeDelayControl(RYU_STATE.systemPage, 7, "Salvar posicao", "Intervalo entre leituras da posicao enquanto vivo.", "POSITION_INTERVAL", 0.15, 10)
-RYU_STATE.makeDelayControl(RYU_STATE.systemPage, 12, "Auto Invisible", "Espera depois do spawn antes de pressionar T.", "AUTO_INVISIBLE_DELAY", 0.1, 30)
-RYU_STATE.makeDelayControl(RYU_STATE.systemPage, 13, "Leitura Auto Quest", "Intervalo de deteccao da quest ativa.", "QUEST_SCAN_INTERVAL", 1, 30)
-RYU_STATE.makeDelayControl(RYU_STATE.systemPage, 14, "Acao de treino Quest", "Pausa minima entre comandos de treino.", "QUEST_TRAIN_ACTION_INTERVAL", 0.2, 10)
-RYU_STATE.makeDelayControl(RYU_STATE.systemPage, 15, "Leitura Auto Area", "Intervalo para detectar a proxima area.", "AUTO_AREA_SCAN_INTERVAL", 0.25, 15)
-RYU_STATE.makeDelayControl(RYU_STATE.systemPage, 16, "Leitura Auto Claim", "Intervalo entre verificacoes Daily/Weekly.", "AUTO_CLAIM_SCAN_INTERVAL", 5, 120)
-RYU_STATE.makeDelayControl(RYU_STATE.systemPage, 17, "Leitura NPC Hunt", "Intervalo de busca de NPCs.", "HUNT_SCAN_INTERVAL", 0.5, 15)
-RYU_STATE.makeDelayControl(RYU_STATE.systemPage, 18, "Ritmo do Auto Hunt (R)", "Intervalo minimo entre acionamentos de Energy Sphere (R).", "HUNT_ATTACK_INTERVAL", 0.25, 3)
-RYU_STATE.makeDelayControl(RYU_STATE.systemPage, 19, "Espera apos abate", "Pausa antes de procurar outro NPC; o Auto Hunt limita a pausa a 1,5 s.", "HUNT_RESPAWN_WAIT", 1, 300)
+RYU_STATE.delaySection = RYU_STATE.makeSection(RYU_STATE.systemPage, "TEMPOS E INTERVALOS", "Edite os valores aqui; as alteracoes ficam salvas automaticamente.", 6)
+RYU_STATE.delaySection.LayoutOrder = 6
+RYU_STATE.makeDelayControl(RYU_STATE.systemPage, 7, "Atraso do respawn", "Tempo depois que o personagem nasce antes de voltar.", "RESPAWN_DELAY", 0.5, 60)
+RYU_STATE.makeDelayControl(RYU_STATE.systemPage, 8, "Salvar posicao", "Intervalo entre leituras da posicao enquanto vivo.", "POSITION_INTERVAL", 0.15, 10)
+RYU_STATE.makeDelayControl(RYU_STATE.systemPage, 13, "Auto Invisible", "Espera depois do spawn antes de pressionar T.", "AUTO_INVISIBLE_DELAY", 0.1, 30)
+RYU_STATE.makeDelayControl(RYU_STATE.systemPage, 14, "Leitura Auto Quest", "Intervalo de deteccao da quest ativa.", "QUEST_SCAN_INTERVAL", 1, 30)
+RYU_STATE.makeDelayControl(RYU_STATE.systemPage, 15, "Acao de treino Quest", "Pausa minima entre comandos de treino.", "QUEST_TRAIN_ACTION_INTERVAL", 0.2, 10)
+RYU_STATE.makeDelayControl(RYU_STATE.systemPage, 16, "Leitura Auto Area", "Intervalo para detectar a proxima area.", "AUTO_AREA_SCAN_INTERVAL", 0.25, 15)
+RYU_STATE.makeDelayControl(RYU_STATE.systemPage, 17, "Leitura Auto Claim", "Intervalo entre verificacoes Daily/Weekly.", "AUTO_CLAIM_SCAN_INTERVAL", 5, 120)
+RYU_STATE.makeDelayControl(RYU_STATE.systemPage, 18, "Leitura NPC Hunt", "Intervalo de busca de NPCs.", "HUNT_SCAN_INTERVAL", 0.5, 15)
+RYU_STATE.makeDelayControl(RYU_STATE.systemPage, 19, "Ritmo do Auto Hunt (R)", "Intervalo minimo entre acionamentos de Energy Sphere (R).", "HUNT_ATTACK_INTERVAL", 0.25, 3)
+RYU_STATE.makeDelayControl(RYU_STATE.systemPage, 20, "Espera apos abate", "Pausa antes de procurar outro NPC; o Auto Hunt limita a pausa a 1,5 s.", "HUNT_RESPAWN_WAIT", 1, 300)
 
-RYU_STATE.extraDelaySection = RYU_STATE.makeSection(RYU_STATE.systemPage, "AJUSTES AVANCADOS DE TEMPO", "Ajustes de pesos, quests, Anti-AFK e desempenho.", 20)
-RYU_STATE.makeDelayControl(RYU_STATE.systemPage, 21, "Anti-AFK", "Intervalo entre movimentos virtuais de atividade.", "ANTI_AFK_INTERVAL", 20, 30)
-RYU_STATE.makeDelayControl(RYU_STATE.systemPage, 22, "Pausa dos lotes Debloat", "Pausa entre lotes de objetos para reduzir picos.", "DEBLOAT_BATCH_PAUSE", 0.005, 0.5)
-RYU_STATE.makeDelayControl(RYU_STATE.systemPage, 23, "Atualizar Overview", "Intervalo de leitura dos status na tela preta.", "DASHBOARD_REFRESH_INTERVAL", 1, 30)
-RYU_STATE.makeDelayControl(RYU_STATE.systemPage, 32, "Abrir menu de pesos", "Espera depois de abrir o menu da tecla 4.", "WEIGHT_MENU_OPEN_DELAY", 0.1, 10)
-RYU_STATE.makeDelayControl(RYU_STATE.systemPage, 33, "Localizar peso", "Tempo maximo para encontrar o peso desejado.", "WEIGHT_MENU_TIMEOUT", 0.5, 15)
-RYU_STATE.makeDelayControl(RYU_STATE.systemPage, 34, "Acao do peso", "Duracao do acionamento de peso.", "WEIGHT_ACTION_HOLD", 0.05, 2)
-RYU_STATE.makeDelayControl(RYU_STATE.systemPage, 35, "Cooldown Sath", "Tempo minimo entre conversas com Sath.", "QUEST_SATH_COOLDOWN", 1, 60)
-RYU_STATE.makeDelayControl(RYU_STATE.systemPage, 36, "Troca de pagina Quest", "Espera para a pagina Daily/Weekly abrir.", "QUEST_MENU_TRANSITION_DELAY", 0.1, 5)
-RYU_STATE.makeDelayControl(RYU_STATE.systemPage, 37, "Clique Claim", "Pausa entre reivindicacoes de recompensas.", "QUEST_CLAIM_CLICK_DELAY", 0.1, 5)
-RYU_STATE.makeDelayControl(RYU_STATE.systemPage, 38, "Cooldown Claim", "Tempo antes de tentar a mesma recompensa novamente.", "QUEST_CLAIM_BUTTON_COOLDOWN", 1, 60)
-RYU_STATE.makeDelayControl(RYU_STATE.systemPage, 39, "Dialogo Sath", "Espera inicial para a caixa de dialogo aparecer.", "QUEST_DIALOG_START_DELAY", 0.1, 5)
-RYU_STATE.makeDelayControl(RYU_STATE.systemPage, 40, "Avanco dialogo Sath", "Pausa entre avancos das falas.", "QUEST_DIALOG_STEP_DELAY", 0.1, 5)
-RYU_STATE.makeDelayControl(RYU_STATE.systemPage, 41, "Mover ate Sath", "Tempo depois de se aproximar do NPC.", "QUEST_DIALOG_MOVE_DELAY", 0.1, 5)
-RYU_STATE.makeDelayControl(RYU_STATE.systemPage, 42, "Intervalo dos saltos", "Pausa entre saltos para quest de Jump Force.", "QUEST_JUMP_INTERVAL", 0.05, 2)
-RYU_STATE.makeDelayControl(RYU_STATE.systemPage, 43, "Estabilizar ferramenta", "Espera depois de equipar uma ferramenta.", "TOOL_EQUIP_SETTLE_DELAY", 0.05, 3)
-RYU_STATE.makeDelayControl(RYU_STATE.systemPage, 44, "Tentar ferramenta novamente", "Intervalo entre buscas da ferramenta.", "TOOL_EQUIP_RETRY_INTERVAL", 0.05, 3)
-RYU_STATE.makeDelayControl(RYU_STATE.systemPage, 45, "Teste de dano rapido", "Tempo da primeira avaliacao de dano do NPC.", "HUNT_DAMAGE_TEST_FAST", 0.5, 15)
-RYU_STATE.makeDelayControl(RYU_STATE.systemPage, 46, "Teste de dano completo", "Tempo limite total do teste de dano.", "HUNT_DAMAGE_TEST_FULL", 1, 30)
-RYU_STATE.makeDelayControl(RYU_STATE.systemPage, 47, "Aproximar NPC", "Intervalo entre comandos de caminhada ate o alvo.", "HUNT_APPROACH_INTERVAL", 0.25, 10)
-RYU_STATE.makeDelayControl(RYU_STATE.systemPage, 48, "Puxar NPC", "Intervalo entre tentativas de Smart Pull.", "HUNT_PULL_INTERVAL", 0.25, 10)
+RYU_STATE.extraDelaySection = RYU_STATE.makeSection(RYU_STATE.systemPage, "AJUSTES AVANCADOS DE TEMPO", "Ajustes de pesos, quests, Anti-AFK e desempenho.", 21)
+RYU_STATE.makeDelayControl(RYU_STATE.systemPage, 22, "Anti-AFK", "Intervalo entre movimentos virtuais de atividade.", "ANTI_AFK_INTERVAL", 20, 30)
+RYU_STATE.makeDelayControl(RYU_STATE.systemPage, 23, "Pausa dos lotes Debloat", "Pausa entre lotes de objetos para reduzir picos.", "DEBLOAT_BATCH_PAUSE", 0.005, 0.5)
+RYU_STATE.makeDelayControl(RYU_STATE.systemPage, 24, "Atualizar Overview", "Intervalo de leitura dos status na tela preta.", "DASHBOARD_REFRESH_INTERVAL", 1, 30)
+RYU_STATE.makeDelayControl(RYU_STATE.systemPage, 33, "Abrir menu de pesos", "Espera depois de abrir o menu da tecla 4.", "WEIGHT_MENU_OPEN_DELAY", 0.1, 10)
+RYU_STATE.makeDelayControl(RYU_STATE.systemPage, 34, "Localizar peso", "Tempo maximo para encontrar o peso desejado.", "WEIGHT_MENU_TIMEOUT", 0.5, 15)
+RYU_STATE.makeDelayControl(RYU_STATE.systemPage, 35, "Acao do peso", "Duracao do acionamento de peso.", "WEIGHT_ACTION_HOLD", 0.05, 2)
+RYU_STATE.makeDelayControl(RYU_STATE.systemPage, 36, "Cooldown Sath", "Tempo minimo entre conversas com Sath.", "QUEST_SATH_COOLDOWN", 1, 60)
+RYU_STATE.makeDelayControl(RYU_STATE.systemPage, 37, "Troca de pagina Quest", "Espera para a pagina Daily/Weekly abrir.", "QUEST_MENU_TRANSITION_DELAY", 0.1, 5)
+RYU_STATE.makeDelayControl(RYU_STATE.systemPage, 38, "Clique Claim", "Pausa entre reivindicacoes de recompensas.", "QUEST_CLAIM_CLICK_DELAY", 0.1, 5)
+RYU_STATE.makeDelayControl(RYU_STATE.systemPage, 39, "Cooldown Claim", "Tempo antes de tentar a mesma recompensa novamente.", "QUEST_CLAIM_BUTTON_COOLDOWN", 1, 60)
+RYU_STATE.makeDelayControl(RYU_STATE.systemPage, 40, "Dialogo Sath", "Espera inicial para a caixa de dialogo aparecer.", "QUEST_DIALOG_START_DELAY", 0.1, 5)
+RYU_STATE.makeDelayControl(RYU_STATE.systemPage, 41, "Avanco dialogo Sath", "Pausa entre avancos das falas.", "QUEST_DIALOG_STEP_DELAY", 0.1, 5)
+RYU_STATE.makeDelayControl(RYU_STATE.systemPage, 42, "Mover ate Sath", "Tempo depois de se aproximar do NPC.", "QUEST_DIALOG_MOVE_DELAY", 0.1, 5)
+RYU_STATE.makeDelayControl(RYU_STATE.systemPage, 43, "Intervalo dos saltos", "Pausa entre saltos para quest de Jump Force.", "QUEST_JUMP_INTERVAL", 0.05, 2)
+RYU_STATE.makeDelayControl(RYU_STATE.systemPage, 44, "Estabilizar ferramenta", "Espera depois de equipar uma ferramenta.", "TOOL_EQUIP_SETTLE_DELAY", 0.05, 3)
+RYU_STATE.makeDelayControl(RYU_STATE.systemPage, 45, "Tentar ferramenta novamente", "Intervalo entre buscas da ferramenta.", "TOOL_EQUIP_RETRY_INTERVAL", 0.05, 3)
+RYU_STATE.makeDelayControl(RYU_STATE.systemPage, 46, "Teste de dano rapido", "Tempo da primeira avaliacao de dano do NPC.", "HUNT_DAMAGE_TEST_FAST", 0.5, 15)
+RYU_STATE.makeDelayControl(RYU_STATE.systemPage, 47, "Teste de dano completo", "Tempo limite total do teste de dano.", "HUNT_DAMAGE_TEST_FULL", 1, 30)
+RYU_STATE.makeDelayControl(RYU_STATE.systemPage, 48, "Aproximar NPC", "Intervalo entre comandos de caminhada ate o alvo.", "HUNT_APPROACH_INTERVAL", 0.25, 10)
+RYU_STATE.makeDelayControl(RYU_STATE.systemPage, 49, "Puxar NPC", "Intervalo entre tentativas de Smart Pull.", "HUNT_PULL_INTERVAL", 0.25, 10)
 
 RYU_STATE.recoverySection = RYU_STATE.makeSection(
     RYU_STATE.systemPage,
@@ -2364,7 +2365,8 @@ local function updateAllToggles()
         and ("TIER " .. tostring(selectedHuntTier) .. " • " .. selectedHuntProfile.Name)
         or ("TIER " .. tostring(selectedHuntTier))
     RYU_STATE.pullNpcButton.BackgroundColor3 = RYU_STATE.COLORS.Green
-    refreshToggle(RYU_STATE.performanceModeButton, "DEBLOAT + TELA PRETA", RYU_STATE.blackoutDebloatEnabled)
+    refreshToggle(RYU_STATE.debloatButton, "DEBLOAT", RYU_STATE.debloatEnabled)
+    refreshToggle(RYU_STATE.performanceModeButton, "TELA PRETA + DEBLOAT MAXIMO", RYU_STATE.blackoutDebloatEnabled)
     refreshToggle(RYU_STATE.deathGrindButton, "DEATH GRIND", RYU_STATE.SMART_TRAINING.DeathGrindEnabled)
     refreshToggle(RYU_STATE.autoReconnectButton, "AUTO RECONNECT", RYU_STATE.autoReconnectEnabled)
     refreshToggle(RYU_STATE.autoExecuteButton, "AUTO EXECUTE", RYU_STATE.autoExecuteEnabled)
@@ -2614,13 +2616,7 @@ local function setSavedVisualProperty(instance, property, value)
 end
 
 local function setDebloatProperty(instance, property, value)
-    if RYU_STATE.blackoutDebloatEnabled then
-        return setSavedVisualProperty(instance, property, value)
-    end
-
-    return pcall(function()
-        instance[property] = value
-    end)
+    return setSavedVisualProperty(instance, property, value)
 end
 
 local function optimizeInstance(instance)
@@ -2791,9 +2787,10 @@ local function startDebloat()
             return
         end
     else
-        pcall(function()
-            workspace.Terrain.Decoration = false
-        end)
+        local terrain = workspace:FindFirstChildOfClass("Terrain")
+        if terrain then
+            setSavedVisualProperty(terrain, "Decoration", false)
+        end
     end
 
     if #RYU_STATE.debloatConnections == 0 then
@@ -2820,6 +2817,42 @@ local function startDebloat()
             print("[RYU] Debloat scan complete. Effects:", RYU_STATE.disabledEffects, "Shadows:", RYU_STATE.disabledShadows)
         end
     end)
+end
+
+local function setDebloatEnabled(state, persist)
+    if RYU_STATE.cleaned then return end
+
+    RYU_STATE.debloatEnabled = state == true
+    RYU_STATE.CONFIG.DEBLOAT = RYU_STATE.debloatEnabled
+
+    if RYU_STATE.debloatEnabled then
+        startDebloat()
+        setStatus("DEBLOAT ATIVADO", RYU_STATE.COLORS.Green)
+    else
+        if not RYU_STATE.blackoutDebloatEnabled then
+            disconnectList(RYU_STATE.debloatConnections)
+            task.spawn(function()
+                while not RYU_STATE.cleaned
+                    and (RYU_STATE.debloatScanRunning or RYU_STATE.debloatQueueRunning) do
+                    task.wait(0.05)
+                end
+
+                if not RYU_STATE.cleaned
+                    and not RYU_STATE.debloatEnabled
+                    and not RYU_STATE.blackoutDebloatEnabled then
+                    restoreOriginalVisualProperties()
+                    RYU_STATE.disabledEffects = 0
+                    RYU_STATE.disabledShadows = 0
+                end
+            end)
+        end
+        setStatus("DEBLOAT DESATIVADO • RESTAURANDO VISUAIS", RYU_STATE.COLORS.Sub)
+    end
+
+    if persist then
+        updateAllToggles()
+        saveSettings()
+    end
 end
 
 local function setPerformanceMode(state, persist)
@@ -10411,8 +10444,13 @@ keepConnection(RYU_STATE.bringOnlySelectedButton.MouseButton1Click:Connect(funct
     saveSettings()
 end))
 
+keepConnection(RYU_STATE.debloatButton.MouseButton1Click:Connect(function()
+    if ignoreClickAfterWindowDrag() then return end
+    setDebloatEnabled(not RYU_STATE.debloatEnabled, true)
+end))
+
 keepConnection(RYU_STATE.performanceModeButton.MouseButton1Click:Connect(function()
-        if ignoreClickAfterWindowDrag() then return end
+    if ignoreClickAfterWindowDrag() then return end
     setPerformanceMode(not RYU_STATE.blackoutDebloatEnabled, true)
 end))
 

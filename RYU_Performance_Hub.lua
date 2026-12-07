@@ -1660,11 +1660,14 @@ RYU_STATE.uiStroke(RYU_STATE.overviewPanel, Color3.fromRGB(68, 68, 68), 1, 0.12)
 RYU_STATE.overviewScale = RYU_STATE.uiCreate("UIScale", {Scale = 1}, RYU_STATE.overviewPanel)
 
 local overviewViewport = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize or Vector2.new(1280, 720)
+-- Keep the same responsive fit, but render the entire Overview at 60% of its former size.
+-- This changes only presentation scale; all cards, text, counters and interactions stay intact.
+local overviewCompactScale = 0.60
 RYU_STATE.overviewScale.Scale = math.clamp(
     math.min((overviewViewport.X - 36) / 860, (overviewViewport.Y - 36) / 660),
     0.55,
     1
-)
+) * overviewCompactScale
 
 RYU_STATE.overviewTitle = RYU_STATE.uiLabel(
     RYU_STATE.overviewPanel,

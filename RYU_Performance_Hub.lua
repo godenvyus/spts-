@@ -2719,7 +2719,12 @@ end
 local function setPerformanceMode(state, persist)
     if RYU_STATE.cleaned then return end
 
+    local previousOverviewState = RYU_STATE.blackoutDebloatEnabled == true
     RYU_STATE.blackoutDebloatEnabled = state == true
+    if previousOverviewState ~= RYU_STATE.blackoutDebloatEnabled
+        and type(RYU_STATE.setOverviewMobCounterActive) == "function" then
+        RYU_STATE.setOverviewMobCounterActive(RYU_STATE.blackoutDebloatEnabled)
+    end
 
     if RYU_STATE.blackoutFrame then
         RYU_STATE.blackoutFrame.Visible = RYU_STATE.blackoutDebloatEnabled
@@ -7558,6 +7563,9 @@ do
             existing.AimPart = getNpcAimPart(model, root)
             existing.Tier = tier
             existing.NameKey = compactName(model.Name)
+            if type(RYU_STATE.bindOverviewNpcEntry) == "function" then
+                RYU_STATE.bindOverviewNpcEntry(existing)
+            end
             return
         end
 
@@ -7576,6 +7584,9 @@ do
         bindHealthCounter(entry, humanoid)
         RYU_STATE.HUNT.CacheSet[model] = entry
         table.insert(RYU_STATE.HUNT.Cache, entry)
+        if type(RYU_STATE.bindOverviewNpcEntry) == "function" then
+            RYU_STATE.bindOverviewNpcEntry(entry)
+        end
     end
 
     local function removeNpcModel(model)
@@ -10078,10 +10089,15 @@ keepConnection(RYU_STATE.UserInputService.InputEnded:Connect(function(input)
 
     if moved and target then
         target = clampWindowCenter(target)
+        local viewport = getHudViewportSize()
+        local normalizedPosition = UDim2.fromScale(
+            math.clamp(target.X / math.max(1, viewport.X), 0, 1),
+            math.clamp(target.Y / math.max(1, viewport.Y), 0, 1)
+        )
         RYU_STATE.uiTween(
             RYU_STATE.window,
             {
-                Position = UDim2.fromOffset(target.X, target.Y),
+                Position = normalizedPosition,
                 BackgroundColor3 = RYU_STATE.COLORS.Background,
             },
             0.35,
@@ -10188,16 +10204,6 @@ local overviewCounterAliases = {
         currentshards = true, shardamount = true, shardsamount = true,
         totalshards = true, shardbalance = true, shardsbalance = true,
         shardcurrency = true, currencyshards = true, shardstotal = true,
-    },
-    MOBS_KILLED = {
-        mobskilled = true, mobkills = true, mobkillcount = true,
-        totalmobskilled = true, totalmobkills = true, mobscount = true,
-        npckilled = true, npckills = true, npckillcount = true,
-        totalnpckilled = true, totalnpckills = true, npcsdefeated = true,
-        enemieskilled = true, enemiesdefeated = true, enemykills = true,
-        gangkills = true, gangskilled = true, mobdefeats = true,
-        killcount = true, totalmobsdefeated = true, mobsdefeated = true,
-        kills = true,
     },
 }
 
@@ -10334,26 +10340,21 @@ local function readOverviewCounterValue(metricKey)
     return bestValue
 end
 
--- Mobs without an exposed lifetime counter are tracked as session kills.
--- A kill is counted only when the game tags the local player as creator, or when
--- the tracked Auto Hunt cache confirms this NPC had taken damage during our hunt.
-RYU_STATE.overviewSessionMobKills = tonumber(RYU_STATE.environment.RYU_OverviewSessionMobKills) or 0
-RYU_STATE.overviewOfficialMobTotal = nil
+-- Mobs Killed is a fresh Overview session counter, not the game's lifetime total.
+-- It starts at zero each time the Overview is activated and stops while disabled.
+RYU_STATE.overviewSessionMobKills = 0
+RYU_STATE.overviewMobCounterActive = false
+RYU_STATE.environment.RYU_OverviewSessionMobKills = 0
 
 local function renderOverviewMobKills()
     local valueLabel = RYU_STATE.statValueLabels and RYU_STATE.statValueLabels.MOBS_KILLED
     if not valueLabel or not valueLabel.Parent then return end
 
-    if RYU_STATE.overviewOfficialMobTotal ~= nil then
-        valueLabel.Text = formatStatNumber(RYU_STATE.overviewOfficialMobTotal)
-        if RYU_STATE.dashboardMobsMetaLabel then
-            RYU_STATE.dashboardMobsMetaLabel.Text = "GAME TOTAL • SESSION +" .. tostring(RYU_STATE.overviewSessionMobKills)
-        end
-    else
-        valueLabel.Text = formatStatNumber(RYU_STATE.overviewSessionMobKills)
-        if RYU_STATE.dashboardMobsMetaLabel then
-            RYU_STATE.dashboardMobsMetaLabel.Text = "SESSION • TRACKED KILLS"
-        end
+    valueLabel.Text = tostring(math.max(0, math.floor(tonumber(RYU_STATE.overviewSessionMobKills) or 0)))
+    if RYU_STATE.dashboardMobsMetaLabel then
+        RYU_STATE.dashboardMobsMetaLabel.Text = RYU_STATE.overviewMobCounterActive
+            and "COUNTING SINCE OVERVIEW ACTIVATED"
+            or "ACTIVATE OVERVIEW TO TRACK"
     end
 end
 
@@ -10385,31 +10386,90 @@ local function isOverviewLocalKill(entry, humanoid)
         and (tonumber(entry.AutoHuntHitCount) or 0) > 0
 end
 
+local function bindOverviewNpcEntry(entry)
+    if not RYU_STATE.overviewMobCounterActive or type(entry) ~= "table" then return end
+
+    local humanoid = entry.Humanoid
+    if not humanoid or not humanoid.Parent or humanoid.Health <= 0 then return end
+    if entry.OverviewDeathBound and entry.OverviewDeathHumanoid == humanoid then return end
+
+    if entry.OverviewDeathConnection then
+        pcall(function() entry.OverviewDeathConnection:Disconnect() end)
+        entry.OverviewDeathConnection = nil
+    end
+
+    local ok, connection = pcall(function()
+        return humanoid.Died:Connect(function()
+            if RYU_STATE.cleaned or not RYU_STATE.overviewMobCounterActive
+                or entry.OverviewKillCounted then
+                return
+            end
+            if not isOverviewLocalKill(entry, humanoid) then return end
+
+            entry.OverviewKillCounted = true
+            RYU_STATE.overviewSessionMobKills = (tonumber(RYU_STATE.overviewSessionMobKills) or 0) + 1
+            RYU_STATE.environment.RYU_OverviewSessionMobKills = RYU_STATE.overviewSessionMobKills
+            renderOverviewMobKills()
+        end)
+    end)
+
+    if ok and connection then
+        entry.OverviewDeathBound = true
+        entry.OverviewDeathHumanoid = humanoid
+        entry.OverviewDeathConnection = connection
+        keepConnection(connection)
+    end
+end
+
+RYU_STATE.bindOverviewNpcEntry = bindOverviewNpcEntry
+
 local function bindOverviewNpcDeathCounters()
     local hunt = RYU_STATE.HUNT
     if not hunt or type(hunt.Cache) ~= "table" then return end
 
     for _, entry in ipairs(hunt.Cache) do
-        local humanoid = entry and entry.Humanoid
-        if humanoid and humanoid.Parent and not entry.OverviewDeathBound then
-            local ok, connection = pcall(function()
-                return humanoid.Died:Connect(function()
-                    if RYU_STATE.cleaned or entry.OverviewKillCounted then return end
-                    if not isOverviewLocalKill(entry, humanoid) then return end
+        bindOverviewNpcEntry(entry)
+    end
+end
 
-                    entry.OverviewKillCounted = true
-                    RYU_STATE.overviewSessionMobKills = (tonumber(RYU_STATE.overviewSessionMobKills) or 0) + 1
-                    RYU_STATE.environment.RYU_OverviewSessionMobKills = RYU_STATE.overviewSessionMobKills
-                    renderOverviewMobKills()
-                end)
-            end)
-            if ok and connection then
-                entry.OverviewDeathBound = true
-                keepConnection(connection)
+RYU_STATE.setOverviewMobCounterActive = function(active)
+    active = active == true
+    RYU_STATE.overviewMobCounterActive = active
+
+    if active then
+        RYU_STATE.overviewSessionMobKills = 0
+        RYU_STATE.environment.RYU_OverviewSessionMobKills = 0
+
+        local hunt = RYU_STATE.HUNT
+        if hunt and type(hunt.Cache) == "table" then
+            for _, entry in ipairs(hunt.Cache) do
+                entry.OverviewKillCounted = false
+                bindOverviewNpcEntry(entry)
             end
         end
     end
+
+    renderOverviewMobKills()
 end
+
+-- A saved Black Screen/Overview setting is already active before this block
+-- is declared, so initialize its fresh counter here once during startup.
+if RYU_STATE.blackoutDebloatEnabled then
+    RYU_STATE.setOverviewMobCounterActive(true)
+end
+
+-- Bind new cache entries immediately while Overview is active; this small
+-- fallback also catches entries that were updated without a new workspace event.
+task.spawn(function()
+    while not RYU_STATE.cleaned do
+        if RYU_STATE.overviewMobCounterActive
+            and RYU_STATE.blackoutDebloatEnabled
+            and RYU_STATE.homePage and RYU_STATE.homePage.Visible then
+            bindOverviewNpcDeathCounters()
+        end
+        task.wait(0.35)
+    end
+end)
 
 RYU_STATE.overviewShardCheckInterval = 300
 RYU_STATE.overviewShardNextCheckAt = 0
@@ -10625,12 +10685,7 @@ RYU_STATE.refreshDashboard = function()
     end
     updateOverviewShardCountdown(now)
 
-    -- Official lifetime total wins when the game exposes it. Otherwise the
-    -- Overview displays the locally tracked session count, never a guessed total.
-    local officialMobTotal = readOverviewCounterValue("MOBS_KILLED")
-    if officialMobTotal ~= nil then
-        RYU_STATE.overviewOfficialMobTotal = officialMobTotal
-    end
+    -- Only count deaths observed after Overview activation; never import a game lifetime total.
     bindOverviewNpcDeathCounters()
     renderOverviewMobKills()
 

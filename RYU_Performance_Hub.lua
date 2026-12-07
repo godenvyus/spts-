@@ -9454,7 +9454,14 @@ local function processReturn(record, deadCharacter)
                     -- Keep retrying this same Character if Roblox finishes assembling it late.
                     task.wait(0.25)
                 elseif humanoid.Health > 0 then
-                    local deadline = os.clock() + RYU_STATE.CONFIG.RESPAWN_DELAY
+                    -- Auto Area BT uses the death timestamp as its clock:
+                    -- select/equip Chain at +3s; return to the area no earlier than +5s.
+                    local deathAt = tonumber(record.DeathAt) or os.clock()
+                    local chainSelectAt = deathAt + 3
+                    local areaReturnAt = deathAt + 5
+                    local deadline = record.ReturnToBestBTArea
+                        and chainSelectAt
+                        or (os.clock() + RYU_STATE.CONFIG.RESPAWN_DELAY)
 
                     while returnIsActive()
                         and RYU_STATE.player.Character == character
@@ -9463,11 +9470,11 @@ local function processReturn(record, deadCharacter)
 
                         local remaining = math.ceil(deadline - os.clock())
                         if record.ReturnToBestBTArea then
-                            setStatus("AUTO AREA BT • RETORNO EM " .. remaining .. "s", RYU_STATE.COLORS.Accent)
+                            setStatus("AUTO AREA BT • CHAIN EM " .. remaining .. "s", RYU_STATE.COLORS.Accent)
                         else
                             setStatus("RETURNING IN " .. remaining .. " SECONDS", RYU_STATE.COLORS.Accent)
                         end
-                        task.wait(0.25)
+                        task.wait(0.10)
                     end
 
                     if not returnIsActive() then
@@ -9646,6 +9653,28 @@ local function processReturn(record, deadCharacter)
                                 RYU_STATE.lastNavigatedBTIndex = 0
                                 RYU_STATE.AUTOMATION_MANAGER.LastBTAreaMode = nil
                                 setStatus("AUTO CHAIN • BT MUDOU • RESELECIONANDO ANTES DO RETORNO", RYU_STATE.COLORS.Amber)
+                                return
+                            end
+
+                            -- The Chain selection starts at death+3s. Hold the actual area
+                            -- teleport until death+5s, or longer if Chain/area loading needs it.
+                            while returnIsActive()
+                                and RYU_STATE.player.Character == character
+                                and humanoid.Health > 0
+                                and os.clock() < areaReturnAt do
+                                setStatus(
+                                    "AUTO AREA BT • RETORNO EM "
+                                        .. math.ceil(math.max(0, areaReturnAt - os.clock())) .. "s",
+                                    RYU_STATE.COLORS.Accent
+                                )
+                                task.wait(0.10)
+                            end
+
+                            if not returnIsActive() then
+                                return
+                            end
+                            if RYU_STATE.player.Character ~= character or humanoid.Health <= 0 then
+                                previousCharacter = character
                                 return
                             end
                         end
@@ -9866,6 +9895,7 @@ local function bindCharacter(character)
                 CFrame = savedCFrame,
                 ToolName = savedToolName,
                 ReturnToBestBTArea = returnToBTArea,
+                DeathAt = os.clock(),
                 LastBTAreaIndex = RYU_STATE.lastNavigatedBTIndex,
                 LastBTAreaMode = RYU_STATE.AUTOMATION_MANAGER.LastBTAreaMode,
                 LastBTAreaCFrame = returnToBTArea and RYU_STATE.lastAliveCFrame or nil,

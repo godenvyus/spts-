@@ -5195,12 +5195,6 @@ local function teleportToTrainingArea(statKey, index, area)
         if not RYU_STATE.autoAreaBTEnabled or not activeList or activeList[index] ~= area then
             return false
         end
-        if activeMode == "CHAIN" and RYU_STATE.autoEquipChainEnabled then
-            local chainReady = RYU_STATE.autoChainReadyCharacter == RYU_STATE.player.Character
-                and RYU_STATE.autoChainReadyLevel == activeChainLevel
-                and RYU_STATE.chainSelectionReady == true
-            if not chainReady then return false end
-        end
     elseif statKey == "FS" then
         local bestFSIndex = RYU_STATE.SMART_TRAINING.GetBestFSAreaIndex(readPlayerStatValue("FS") or 0)
         if not RYU_STATE.autoAreaFSEnabled or RYU_STATE.FS_AREAS[index] ~= area

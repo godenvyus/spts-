@@ -5171,12 +5171,6 @@ local function teleportToTrainingArea(statKey, index, area)
         local activeList, activeMode, activeChainLevel =
             RYU_STATE.SMART_TRAINING.GetActiveBodyAreaList(readPlayerStatValue("BT") or 0)
         if not activeList or activeList[index] ~= area then return false end
-        if activeMode == "CHAIN" and RYU_STATE.autoEquipChainEnabled then
-            local chainReady = RYU_STATE.autoChainReadyCharacter == RYU_STATE.player.Character
-                and RYU_STATE.autoChainReadyLevel == activeChainLevel
-                and RYU_STATE.chainSelectionReady == true
-            if not chainReady then return false end
-        end
     elseif statKey == "FS" then
         if not RYU_STATE.autoAreaFSEnabled then return false end
         local bestFSIndex = RYU_STATE.SMART_TRAINING.GetBestFSAreaIndex(readPlayerStatValue("FS") or 0)
@@ -5402,25 +5396,6 @@ local function evaluateAutoAreaBT(statValue)
     updateAreaStatus("BT", statValue, areaList, RYU_STATE.lastNavigatedBTIndex, activeChainLevel)
     if not RYU_STATE.autoAreaBTEnabled then return end
 
-    if RYU_STATE.autoEquipChainEnabled and activeChainLevel then
-        local chainReady = RYU_STATE.autoChainReadyCharacter == RYU_STATE.player.Character
-            and RYU_STATE.autoChainReadyLevel == activeChainLevel
-            and RYU_STATE.chainSelectionReady == true
-        if not chainReady then
-            RYU_STATE.chainSelectionReady = false
-            local roman = RYU_STATE.CHAIN_ROMANS[activeChainLevel] or tostring(activeChainLevel)
-            if RYU_STATE.areaBTStatusLabel and RYU_STATE.areaBTStatusLabel.Parent then
-                RYU_STATE.areaBTStatusLabel.Text = "AUTO AREA BT • EQUIPANDO CHAIN " .. roman
-            end
-            setAutoAreaBTStage(
-                "CHAIN_" .. tostring(activeChainLevel),
-                "AUTO AREA BT • EQUIPANDO CHAIN " .. roman .. "...",
-                RYU_STATE.COLORS.Amber
-            )
-            return
-        end
-    end
-
     local bestIndex = getBestUnlockedAreaIndex(statValue, areaList, "BT")
     if bestIndex <= 0 then
         setAutoAreaBTStage("NO_AREA", "AUTO AREA BT • BT DETECTADO • NENHUMA AREA LIBERADA", RYU_STATE.COLORS.Amber)
@@ -5549,8 +5524,13 @@ local function getAutoAreaBTBlockReason()
     if RYU_STATE.chainRunBusy then return "SELECAO DE CHAIN" end
     if RYU_STATE.questInteractionBusy then return "QUEST INTERAGINDO" end
     if RYU_STATE.autoClaimBusy then return "AUTO CLAIM" end
-    if RYU_STATE.questActionBusy then return "AUTO QUEST" end
-    if RYU_STATE.AUTOMATION_MANAGER.HuntBusy == true then return "AUTO HUNT" end
+    if RYU_STATE.AUTOMATION_MANAGER.AreaTeleportBusy then return "TELEPORTE EM ANDAMENTO" end
+    if RYU_STATE.AUTOMATION_MANAGER.HuntBusy and not RYU_STATE.AUTOMATION_MANAGER.HuntWaiting then
+        return "AUTO HUNT"
+    end
+    if RYU_STATE.questActionBusy and not RYU_STATE.AUTOMATION_MANAGER.QuestActionAllowsArea then
+        return "AUTO QUEST"
+    end
     if RYU_STATE.BODY_TOOL_SWITCH.MenuBusy then
         return "SELETOR OCUPADO: " .. tostring(RYU_STATE.BODY_TOOL_SWITCH.MenuBusy)
     end
@@ -5605,6 +5585,33 @@ local function runAutoChainCycle()
         and RYU_STATE.autoChainReadyLevel == targetLevel then
         RYU_STATE.chainSelectionReady = true
         return
+    end
+
+    -- Chain selection is intentionally delayed until the character has reached
+    -- the corresponding BT area. Auto Area BT navigates first, then equips BTWeight.
+    local targetAreas, targetMode, activeChainLevel =
+        RYU_STATE.SMART_TRAINING.GetActiveBodyAreaList(currentBT)
+    if targetMode == "CHAIN" and activeChainLevel == targetLevel then
+        local bestAreaIndex = getBestUnlockedAreaIndex(currentBT, targetAreas, "BT")
+        local targetArea = bestAreaIndex > 0 and targetAreas[bestAreaIndex] or nil
+        local destination = targetArea and getAreaDestination(targetArea) or nil
+        local root = character:FindFirstChild("HumanoidRootPart")
+        if targetArea and destination and root
+            and (root.Position - destination.Position).Magnitude > 28 then
+            setAutoAreaBTStage(
+                "MOVE_BEFORE_CHAIN_" .. tostring(targetLevel) .. "_" .. tostring(bestAreaIndex),
+                "AUTO AREA BT • INDO PARA " .. targetArea.Name .. " ANTES DA CHAIN",
+                RYU_STATE.COLORS.Accent
+            )
+            return
+        elseif targetArea and not destination then
+            setAutoAreaBTStage(
+                "AREA_DESTINATION_BEFORE_CHAIN_" .. tostring(targetLevel),
+                "AUTO AREA BT • AGUARDANDO LOCALIZADOR DE " .. targetArea.Name,
+                RYU_STATE.COLORS.Amber
+            )
+            return
+        end
     end
 
     if RYU_STATE.BODY_TOOL_SWITCH.MenuBusy or os.clock() < autoChainNextMenuRetryAt then
@@ -10214,23 +10221,46 @@ keepConnection(RYU_STATE.autoAreaBTButton.MouseButton1Click:Connect(function()
         autoChainLastCharacter = nil
         setStatus("AUTO AREA BT • LENDO BT E INICIANDO SELECAO...", RYU_STATE.COLORS.Green)
 
-        -- Evaluate BT immediately. This displays the detected Chain/area at once;
-        -- the dedicated Chain worker performs selection on its next 0.20s pass,
-        -- avoiding two simultaneous Chain-menu attempts.
-        task.spawn(function()
-            task.wait()
-            if RYU_STATE.cleaned or not RYU_STATE.autoAreaBTEnabled then return end
-            local liveBT = readPlayerStatValue("BT")
-            if type(liveBT) ~= "number" then
+        -- Run the first BT read/navigation directly from the click handler.
+        -- This makes the first teleport immediate and exposes any startup error.
+        if not RYU_STATE.pendingReturn then
+            local readOk, liveBT = pcall(readPlayerStatValue, "BT")
+            if not readOk then
+                setAutoAreaBTStage(
+                    "ACTIVATION_BT_READ_ERROR",
+                    "AUTO AREA BT • ERRO AO LER BT: " .. tostring(liveBT),
+                    RYU_STATE.COLORS.Amber
+                )
+                warn("[RYU BT] Initial BT read failed:", liveBT)
+            elseif type(liveBT) ~= "number" then
                 setAutoAreaBTStage(
                     "ACTIVATION_BT_UNREADABLE",
                     "AUTO AREA BT • NAO CONSEGUI LER BODY TOUGHNESS",
                     RYU_STATE.COLORS.Amber
                 )
-                return
+            else
+                setAutoAreaBTStage(
+                    "STARTED_" .. tostring(math.floor(liveBT)),
+                    "AUTO AREA BT • BT " .. formatStatNumber(liveBT) .. " • CALCULANDO MELHOR AREA",
+                    RYU_STATE.COLORS.Green
+                )
+                local evaluateOk, evaluateError = pcall(evaluateAutoAreaBT, liveBT)
+                if not evaluateOk then
+                    setAutoAreaBTStage(
+                        "ACTIVATION_EVALUATE_ERROR",
+                        "AUTO AREA BT • ERRO: " .. tostring(evaluateError),
+                        RYU_STATE.COLORS.Amber
+                    )
+                    warn("[RYU BT] Initial area evaluation failed:", evaluateError)
+                end
             end
-            evaluateAutoAreaBT(liveBT)
-        end)
+        else
+            setAutoAreaBTStage(
+                "WAIT_PENDING_RETURN",
+                "AUTO AREA BT • AGUARDANDO RETORNO POS-MORTE",
+                RYU_STATE.COLORS.Amber
+            )
+        end
     else
         if RYU_STATE.pendingReturn and RYU_STATE.pendingReturn.ReturnToBestBTArea then
             RYU_STATE.pendingReturn = nil

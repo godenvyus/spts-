@@ -46,7 +46,7 @@ RYU_STATE.AJUSTES = {
     -- ESTADOS INICIAIS (depois, o HUD e o arquivo JSON controlam isso)
     AUTO_RESPAWN = false,
     AUTO_RECONNECT = true,
-    AUTO_EXECUTE = true,
+    AUTO_EXECUTE = false,
     AUTO_EQUIP = false,
     AUTO_EQUIP_CHAIN = false,
     AUTO_AREA_BT = false,
@@ -228,7 +228,7 @@ RYU_STATE.fireClickDetector = getExecutorFunction("fireclickdetector")
 --// =====================================================================
 
 RYU_STATE.SETTINGS_FILE = "RYU_Performance_Hub_Settings.json"
-RYU_STATE.SETTINGS_VERSION = 19
+RYU_STATE.SETTINGS_VERSION = 20
 RYU_STATE.settingsSaveAvailable = type(RYU_STATE.readFile) == "function"
     and type(RYU_STATE.writeFile) == "function"
 
@@ -285,8 +285,13 @@ if RYU_STATE.savedSettings then
     if type(RYU_STATE.savedSettings.AutoReconnect) == "boolean" then
         RYU_STATE.CONFIG.AUTO_RECONNECT = RYU_STATE.savedSettings.AutoReconnect
     end
-    if type(RYU_STATE.savedSettings.AutoExecute) == "boolean" then
+    -- Version 19 and older could have Auto Execute enabled by default.
+    -- Require a manual opt-in after this update; preserve the user's choice from v20 onward.
+    if type(RYU_STATE.savedSettings.AutoExecute) == "boolean"
+        and (tonumber(RYU_STATE.savedSettings.Version) or 0) >= 20 then
         RYU_STATE.CONFIG.AUTO_EXECUTE = RYU_STATE.savedSettings.AutoExecute
+    else
+        RYU_STATE.CONFIG.AUTO_EXECUTE = false
     end
     if type(RYU_STATE.savedSettings.AutoEquip) == "boolean" then
         RYU_STATE.CONFIG.AUTO_EQUIP = RYU_STATE.savedSettings.AutoEquip
@@ -925,7 +930,13 @@ end
 --// A fila valida o estado salvo antes de recarregar o arquivo permanente.
 --// =====================================================================
 
-RYU_STATE.AUTO_EXECUTE_SOURCE = [=[
+local autoExecuteUniverseId = tonumber(game.GameId) or 0
+RYU_STATE.AUTO_EXECUTE_SOURCE = ([=[
+local expectedUniverseId = __RYU_UNIVERSE_ID__
+if expectedUniverseId <= 0 or tonumber(game.GameId) ~= expectedUniverseId then
+    return
+end
+
 local enabled = false
 pcall(function()
     if type(readfile) ~= "function" then return end
@@ -947,7 +958,7 @@ end)
 if not ok then
     warn("[RYU AUTO EXECUTE] Falha ao recarregar o Hub:", err)
 end
-]=]
+]=]):gsub("__RYU_UNIVERSE_ID__", tostring(autoExecuteUniverseId), 1)
 
 local function armAutoExecuteQueue()
     if not RYU_STATE.autoExecuteEnabled then return false end
@@ -1942,7 +1953,7 @@ RYU_STATE.persistenceLabel = RYU_STATE.uiLabel(RYU_STATE.systemInfoCard, "STATUS
 RYU_STATE.uiLabel(RYU_STATE.systemInfoCard, "O Debloat manual sempre inicia OFF ao injetar. As demais opcoes ficam salvas no JSON do Real.", UDim2.fromOffset(14, 53), UDim2.new(1, -28, 0, 26), 9, RYU_STATE.COLORS.Sub, Enum.Font.GothamMedium).TextWrapped = true
 RYU_STATE.antiAfkStatusLabel = RYU_STATE.uiLabel(RYU_STATE.systemInfoCard, "ANTI-AFK: AGUARDANDO", UDim2.fromOffset(14, 91), UDim2.new(1, -28, 0, 17), 9, RYU_STATE.COLORS.Text, Enum.Font.GothamBold)
 RYU_STATE.autoReconnectStatusLabel = RYU_STATE.uiLabel(RYU_STATE.systemInfoCard, "AUTO RECONNECT: ON", UDim2.fromOffset(14, 111), UDim2.new(1, -28, 0, 15), 8, RYU_STATE.COLORS.Text, Enum.Font.GothamBold)
-RYU_STATE.autoExecuteStatusLabel = RYU_STATE.uiLabel(RYU_STATE.systemInfoCard, "AUTO EXECUTE: ON", UDim2.fromOffset(14, 130), UDim2.new(1, -28, 0, 15), 8, RYU_STATE.COLORS.Text, Enum.Font.GothamBold)
+RYU_STATE.autoExecuteStatusLabel = RYU_STATE.uiLabel(RYU_STATE.systemInfoCard, "AUTO EXECUTE: OFF", UDim2.fromOffset(14, 130), UDim2.new(1, -28, 0, 15), 8, RYU_STATE.COLORS.Text, Enum.Font.GothamBold)
 
 -- Editable timing controls are visible in the HUD; no source editing is required.
 RYU_STATE.makeDelayControl = function(parent, order, title, description, configKey, minimum, maximum)
@@ -2026,7 +2037,7 @@ RYU_STATE.recoverySection = RYU_STATE.makeSection(
     60
 )
 RYU_STATE.autoReconnectButton = RYU_STATE.makeControlButton("AUTO RECONNECT: ON", RYU_STATE.systemPage)
-RYU_STATE.autoExecuteButton = RYU_STATE.makeControlButton("AUTO EXECUTE: ON", RYU_STATE.systemPage)
+RYU_STATE.autoExecuteButton = RYU_STATE.makeControlButton("AUTO EXECUTE: OFF", RYU_STATE.systemPage)
 RYU_STATE.makeControlRow(
     RYU_STATE.systemPage,
     61,
@@ -2038,7 +2049,7 @@ RYU_STATE.makeControlRow(
     RYU_STATE.systemPage,
     62,
     "Auto Execute",
-    "Recarrega o RYU via fila do Real depois de um teleporte; nao relanca um cliente fechado.",
+    "Inicia OFF. Ative manualmente para recarregar o RYU somente ao teleportar dentro desta experiencia SPTS.",
     RYU_STATE.autoExecuteButton
 )
 
@@ -4581,60 +4592,95 @@ local function formatStatNumber(value)
     return string.format("%.3g", value)
 end
 
+local BT_AREA_LOCATIONS = {
+    ["Ice Bath"] = {
+        Position = Vector3.new(366.693, 249.731, -445.029),
+        LookVector = Vector3.new(-1.000, 0.000, 0.021),
+    },
+    ["Fire Bath"] = {
+        Position = Vector3.new(360.149, 263.717, -489.095),
+        LookVector = Vector3.new(-0.976, 0.000, 0.216),
+    },
+    ["Iceberg"] = {
+        Position = Vector3.new(1632.526, 259.836, 2247.816),
+        LookVector = Vector3.new(0.998, 0.000, 0.061),
+    },
+    ["Tornado"] = {
+        Position = Vector3.new(-2297.189, 977.237, 1071.872),
+        LookVector = Vector3.new(0.307, 0.000, -0.952),
+    },
+    ["Volcano"] = {
+        Position = Vector3.new(-2030.250, 714.274, -1891.322),
+        LookVector = Vector3.new(-0.757, 0.000, 0.653),
+    },
+    ["Hell Fire Pit"] = {
+        Position = Vector3.new(-247.931, 286.790, 981.683),
+        LookVector = Vector3.new(-0.910, 0.000, 0.414),
+    },
+    ["Green Acid Pool"] = {
+        Position = Vector3.new(-274.266, 281.420, 992.404),
+        LookVector = Vector3.new(-0.946, 0.000, 0.324),
+    },
+    ["Red Acid Pool"] = {
+        Position = Vector3.new(-276.839, 281.420, 1006.882),
+        LookVector = Vector3.new(-0.065, 0.000, 0.998),
+    },
+}
+
 RYU_STATE.CHAIN_BODY_AREAS = {
     [1] = {
-        {Name = "Ice Bath", Requirement = 25e12, Position = Vector3.new(365, 250, -447)},
-        {Name = "Fire Bath", Requirement = 66.25e12, Position = Vector3.new(357, 264, -490)},
-        {Name = "Iceberg", Requirement = 175.5e12, Position = Vector3.new(1635, 260, 2248)},
-        {Name = "Tornado", Requirement = 465.2e12, Position = Vector3.new(-2305, 976, 1074)},
-        {Name = "Volcano", Requirement = 1.232e15, Position = Vector3.new(-2018, 714, -1868)},
-        {Name = "Hell Fire Pit", Requirement = 3.267e15, Position = Vector3.new(-253, 287, 983)},
-        {Name = "Green Acid Pool", Requirement = 8.657e15, AnchorNames = {"greenacidpool", "greenacid", "acidpoolgreen"}},
-        {Name = "Red Acid Pool", Requirement = 22.94e15, AnchorNames = {"redacidpool", "redacid", "acidpoolred"}},
+        {Name = "Ice Bath", Requirement = 25e12, Position = BT_AREA_LOCATIONS["Ice Bath"].Position, LookVector = BT_AREA_LOCATIONS["Ice Bath"].LookVector},
+        {Name = "Fire Bath", Requirement = 66.25e12, Position = BT_AREA_LOCATIONS["Fire Bath"].Position, LookVector = BT_AREA_LOCATIONS["Fire Bath"].LookVector},
+        {Name = "Iceberg", Requirement = 175.5e12, Position = BT_AREA_LOCATIONS["Iceberg"].Position, LookVector = BT_AREA_LOCATIONS["Iceberg"].LookVector},
+        {Name = "Tornado", Requirement = 465.2e12, Position = BT_AREA_LOCATIONS["Tornado"].Position, LookVector = BT_AREA_LOCATIONS["Tornado"].LookVector},
+        {Name = "Volcano", Requirement = 1.232e15, Position = BT_AREA_LOCATIONS["Volcano"].Position, LookVector = BT_AREA_LOCATIONS["Volcano"].LookVector},
+        {Name = "Hell Fire Pit", Requirement = 3.267e15, Position = BT_AREA_LOCATIONS["Hell Fire Pit"].Position, LookVector = BT_AREA_LOCATIONS["Hell Fire Pit"].LookVector},
+        {Name = "Green Acid Pool", Requirement = 8.657e15, Position = BT_AREA_LOCATIONS["Green Acid Pool"].Position, LookVector = BT_AREA_LOCATIONS["Green Acid Pool"].LookVector},
+        {Name = "Red Acid Pool", Requirement = 22.94e15, Position = BT_AREA_LOCATIONS["Red Acid Pool"].Position, LookVector = BT_AREA_LOCATIONS["Red Acid Pool"].LookVector},
     },
     [2] = {
-        {Name = "Ice Bath", Requirement = 60e15, Position = Vector3.new(365, 250, -447)},
-        {Name = "Fire Bath", Requirement = 159e15, Position = Vector3.new(357, 264, -490)},
-        {Name = "Iceberg", Requirement = 421.3e15, Position = Vector3.new(1635, 260, 2248)},
-        {Name = "Tornado", Requirement = 1.116e18, Position = Vector3.new(-2305, 976, 1074)},
-        {Name = "Volcano", Requirement = 2.958e18, Position = Vector3.new(-2018, 714, -1868)},
-        {Name = "Hell Fire Pit", Requirement = 7.841e18, Position = Vector3.new(-253, 287, 983)},
-        {Name = "Green Acid Pool", Requirement = 20.77e18, AnchorNames = {"greenacidpool", "greenacid", "acidpoolgreen"}},
-        {Name = "Red Acid Pool", Requirement = 55.06e18, AnchorNames = {"redacidpool", "redacid", "acidpoolred"}},
+        {Name = "Ice Bath", Requirement = 60e15, Position = BT_AREA_LOCATIONS["Ice Bath"].Position, LookVector = BT_AREA_LOCATIONS["Ice Bath"].LookVector},
+        {Name = "Fire Bath", Requirement = 159e15, Position = BT_AREA_LOCATIONS["Fire Bath"].Position, LookVector = BT_AREA_LOCATIONS["Fire Bath"].LookVector},
+        {Name = "Iceberg", Requirement = 421.3e15, Position = BT_AREA_LOCATIONS["Iceberg"].Position, LookVector = BT_AREA_LOCATIONS["Iceberg"].LookVector},
+        {Name = "Tornado", Requirement = 1.116e18, Position = BT_AREA_LOCATIONS["Tornado"].Position, LookVector = BT_AREA_LOCATIONS["Tornado"].LookVector},
+        {Name = "Volcano", Requirement = 2.958e18, Position = BT_AREA_LOCATIONS["Volcano"].Position, LookVector = BT_AREA_LOCATIONS["Volcano"].LookVector},
+        {Name = "Hell Fire Pit", Requirement = 7.841e18, Position = BT_AREA_LOCATIONS["Hell Fire Pit"].Position, LookVector = BT_AREA_LOCATIONS["Hell Fire Pit"].LookVector},
+        {Name = "Green Acid Pool", Requirement = 20.77e18, Position = BT_AREA_LOCATIONS["Green Acid Pool"].Position, LookVector = BT_AREA_LOCATIONS["Green Acid Pool"].LookVector},
+        {Name = "Red Acid Pool", Requirement = 55.06e18, Position = BT_AREA_LOCATIONS["Red Acid Pool"].Position, LookVector = BT_AREA_LOCATIONS["Red Acid Pool"].LookVector},
     },
     [3] = {
-        {Name = "Ice Bath", Requirement = 150e18, Position = Vector3.new(365, 250, -447)},
-        {Name = "Fire Bath", Requirement = 397.5e18, Position = Vector3.new(357, 264, -490)},
-        {Name = "Iceberg", Requirement = 1.053e21, Position = Vector3.new(1635, 260, 2248)},
-        {Name = "Tornado", Requirement = 2.791e21, Position = Vector3.new(-2305, 976, 1074)},
-        {Name = "Volcano", Requirement = 7.397e21, Position = Vector3.new(-2018, 714, -1868)},
-        {Name = "Hell Fire Pit", Requirement = 19.60e21, EntryDecimals = 2, Position = Vector3.new(-253, 287, 983)},
-        {Name = "Green Acid Pool", Requirement = 51.94e21, AnchorNames = {"greenacidpool", "greenacid", "acidpoolgreen"}},
-        {Name = "Red Acid Pool", Requirement = 137.6e21, AnchorNames = {"redacidpool", "redacid", "acidpoolred"}},
+        {Name = "Ice Bath", Requirement = 150e18, AutoEntryRequirement = 150e18, EntryDecimals = 0, Position = BT_AREA_LOCATIONS["Ice Bath"].Position, LookVector = BT_AREA_LOCATIONS["Ice Bath"].LookVector},
+        {Name = "Fire Bath", Requirement = 397.5e18, AutoEntryRequirement = 398e18, EntryDecimals = 0, Position = BT_AREA_LOCATIONS["Fire Bath"].Position, LookVector = BT_AREA_LOCATIONS["Fire Bath"].LookVector},
+        {Name = "Iceberg", Requirement = 1.053e21, AutoEntryRequirement = 1.060e21, EntryDecimals = 3, Position = BT_AREA_LOCATIONS["Iceberg"].Position, LookVector = BT_AREA_LOCATIONS["Iceberg"].LookVector},
+        {Name = "Tornado", Requirement = 2.791e21, AutoEntryRequirement = 2.791e21, EntryDecimals = 3, Position = BT_AREA_LOCATIONS["Tornado"].Position, LookVector = BT_AREA_LOCATIONS["Tornado"].LookVector},
+        {Name = "Volcano", Requirement = 7.397e21, AutoEntryRequirement = 7.4e21, EntryDecimals = 1, Position = BT_AREA_LOCATIONS["Volcano"].Position, LookVector = BT_AREA_LOCATIONS["Volcano"].LookVector},
+        {Name = "Hell Fire Pit", Requirement = 19.60e21, AutoEntryRequirement = 19.7e21, EntryDecimals = 1, Position = BT_AREA_LOCATIONS["Hell Fire Pit"].Position, LookVector = BT_AREA_LOCATIONS["Hell Fire Pit"].LookVector},
+        {Name = "Green Acid Pool", Requirement = 51.94e21, AutoEntryRequirement = 52.00e21, EntryDecimals = 2, Position = BT_AREA_LOCATIONS["Green Acid Pool"].Position, LookVector = BT_AREA_LOCATIONS["Green Acid Pool"].LookVector},
+        {Name = "Red Acid Pool", Requirement = 137.6e21, AutoEntryRequirement = 138e21, EntryDecimals = 0, Position = BT_AREA_LOCATIONS["Red Acid Pool"].Position, LookVector = BT_AREA_LOCATIONS["Red Acid Pool"].LookVector},
     },
     [4] = {
-        {Name = "Ice Bath", Requirement = 399.9e21, Position = Vector3.new(365, 250, -447)},
-        {Name = "Fire Bath", Requirement = 1.059e24, Position = Vector3.new(357, 264, -490)},
-        {Name = "Iceberg", Requirement = 2.808e24, Position = Vector3.new(1635, 260, 2248)},
-        {Name = "Tornado", Requirement = 7.443e24, Position = Vector3.new(-2305, 976, 1074)},
-        {Name = "Volcano", Requirement = 19.72e24, Position = Vector3.new(-2018, 714, -1868)},
-        {Name = "Hell Fire Pit", Requirement = 52.27e24, Position = Vector3.new(-253, 287, 983)},
-        {Name = "Green Acid Pool", Requirement = 138.5e24, AnchorNames = {"greenacidpool", "greenacid", "acidpoolgreen"}},
-        {Name = "Red Acid Pool", Requirement = 367.0e24, EntryDecimals = 1, AnchorNames = {"redacidpool", "redacid", "acidpoolred"}},
+        {Name = "Ice Bath", Requirement = 399.9e21, Position = BT_AREA_LOCATIONS["Ice Bath"].Position, LookVector = BT_AREA_LOCATIONS["Ice Bath"].LookVector},
+        {Name = "Fire Bath", Requirement = 1.059e24, Position = BT_AREA_LOCATIONS["Fire Bath"].Position, LookVector = BT_AREA_LOCATIONS["Fire Bath"].LookVector},
+        {Name = "Iceberg", Requirement = 2.808e24, Position = BT_AREA_LOCATIONS["Iceberg"].Position, LookVector = BT_AREA_LOCATIONS["Iceberg"].LookVector},
+        {Name = "Tornado", Requirement = 7.443e24, Position = BT_AREA_LOCATIONS["Tornado"].Position, LookVector = BT_AREA_LOCATIONS["Tornado"].LookVector},
+        {Name = "Volcano", Requirement = 19.72e24, Position = BT_AREA_LOCATIONS["Volcano"].Position, LookVector = BT_AREA_LOCATIONS["Volcano"].LookVector},
+        {Name = "Hell Fire Pit", Requirement = 52.27e24, Position = BT_AREA_LOCATIONS["Hell Fire Pit"].Position, LookVector = BT_AREA_LOCATIONS["Hell Fire Pit"].LookVector},
+        {Name = "Green Acid Pool", Requirement = 138.5e24, Position = BT_AREA_LOCATIONS["Green Acid Pool"].Position, LookVector = BT_AREA_LOCATIONS["Green Acid Pool"].LookVector},
+        {Name = "Red Acid Pool", Requirement = 367.0e24, Position = BT_AREA_LOCATIONS["Red Acid Pool"].Position, LookVector = BT_AREA_LOCATIONS["Red Acid Pool"].LookVector},
     },
 }
 
 -- Standard Body Toughness progression used before the selected Chain unlocks.
 -- Coordinates are from the user's original RYU location table.
 RYU_STATE.SMART_TRAINING.NormalBodyAreas = {
-    {Name = "100 BT", Requirement = 100, Position = Vector3.new(365, 250, -447)},
-    {Name = "10K BT", Requirement = 10e3, Position = Vector3.new(357, 264, -490)},
-    {Name = "100K BT", Requirement = 100e3, Position = Vector3.new(1635, 260, 2248)},
-    {Name = "1M BT", Requirement = 1e6, Position = Vector3.new(-2305, 976, 1074)},
-    {Name = "10M BT", Requirement = 10e6, Position = Vector3.new(-2018, 714, -1868)},
-    {Name = "1B BT", Requirement = 1e9, Position = Vector3.new(-253, 287, 983)},
-    {Name = "100B BT", Requirement = 100e9, Position = Vector3.new(-283, 281, 1004)},
-    {Name = "10T BT", Requirement = 10e12, Position = Vector3.new(-283, 281, 1004)},
+    {Name = "100 BT", Requirement = 100, Position = BT_AREA_LOCATIONS["Ice Bath"].Position, LookVector = BT_AREA_LOCATIONS["Ice Bath"].LookVector},
+    {Name = "10K BT", Requirement = 10e3, Position = BT_AREA_LOCATIONS["Fire Bath"].Position, LookVector = BT_AREA_LOCATIONS["Fire Bath"].LookVector},
+    {Name = "100K BT", Requirement = 100e3, Position = BT_AREA_LOCATIONS["Iceberg"].Position, LookVector = BT_AREA_LOCATIONS["Iceberg"].LookVector},
+    {Name = "1M BT", Requirement = 1e6, Position = BT_AREA_LOCATIONS["Tornado"].Position, LookVector = BT_AREA_LOCATIONS["Tornado"].LookVector},
+    {Name = "10M BT", Requirement = 10e6, Position = BT_AREA_LOCATIONS["Volcano"].Position, LookVector = BT_AREA_LOCATIONS["Volcano"].LookVector},
+    {Name = "1B BT", Requirement = 1e9, Position = BT_AREA_LOCATIONS["Hell Fire Pit"].Position, LookVector = BT_AREA_LOCATIONS["Hell Fire Pit"].LookVector},
+    {Name = "100B BT", Requirement = 100e9, Position = BT_AREA_LOCATIONS["Green Acid Pool"].Position, LookVector = BT_AREA_LOCATIONS["Green Acid Pool"].LookVector},
+    {Name = "10T BT", Requirement = 10e12, Position = BT_AREA_LOCATIONS["Red Acid Pool"].Position, LookVector = BT_AREA_LOCATIONS["Red Acid Pool"].LookVector},
 }
 
 RYU_STATE.SMART_TRAINING.ChainUnlockRequirements = {
@@ -4795,7 +4841,8 @@ end
 
 local function getAreaEntryRequirement(statKey, area)
     if statKey == "BT" then
-        return area.Requirement + getBTOneDigitStep(area.Requirement, area.EntryDecimals)
+        return area.AutoEntryRequirement
+            or (area.Requirement + getBTOneDigitStep(area.Requirement, area.EntryDecimals))
     elseif statKey == "PSY" then
         return area.EntryRequirement or area.Requirement
     end
@@ -5146,6 +5193,10 @@ local function getAreaDestination(area)
     local position = resolveDynamicAreaPosition(area)
     if not position then
         return nil
+    end
+    local lookVector = area and area.LookVector
+    if typeof(lookVector) == "Vector3" and lookVector.Magnitude > 0 then
+        return CFrame.lookAt(position, position + lookVector)
     end
     return CFrame.new(position)
 end
@@ -9538,13 +9589,12 @@ local function processReturn(record, deadCharacter)
                     -- Keep retrying this same Character if Roblox finishes assembling it late.
                     task.wait(0.25)
                 elseif humanoid.Health > 0 then
-                    -- Auto Area BT uses the death timestamp as its clock:
-                    -- select/equip Chain at +3s; return to the area no earlier than +5s.
+                    -- Auto Area BT waits five seconds from the death timestamp,
+                    -- returns to the best unlocked area first, then selects the Chain there.
                     local deathAt = tonumber(record.DeathAt) or os.clock()
-                    local chainSelectAt = deathAt + 3
                     local areaReturnAt = deathAt + 5
                     local deadline = record.ReturnToBestBTArea
-                        and chainSelectAt
+                        and areaReturnAt
                         or (os.clock() + RYU_STATE.CONFIG.RESPAWN_DELAY)
 
                     while returnIsActive()
@@ -9554,7 +9604,7 @@ local function processReturn(record, deadCharacter)
 
                         local remaining = math.ceil(deadline - os.clock())
                         if record.ReturnToBestBTArea then
-                            setStatus("AUTO AREA BT • CHAIN EM " .. remaining .. "s", RYU_STATE.COLORS.Accent)
+                            setStatus("AUTO AREA BT • RETORNO EM " .. remaining .. "s", RYU_STATE.COLORS.Accent)
                         else
                             setStatus("RETURNING IN " .. remaining .. " SECONDS", RYU_STATE.COLORS.Accent)
                         end
@@ -9601,55 +9651,6 @@ local function processReturn(record, deadCharacter)
                                 setStatus("AUTO AREA BT • AGUARDANDO LEITURA DO BT", RYU_STATE.COLORS.Amber)
                                 warn("[RYU] BT respawn return paused: BT stat was not readable after respawn.")
                                 return
-                            end
-
-                            -- Re-equip the correct Chain BEFORE entering its high-damage training area.
-                            local selectedChainBeforeReturn = false
-                            local targetChainLevel = RYU_STATE.autoEquipChainEnabled
-                                and getBestAutoChainLevel(currentBT) or nil
-                            if RYU_STATE.autoEquipChainEnabled and targetChainLevel then
-                                local alreadyReady = RYU_STATE.autoChainReadyCharacter == character
-                                    and RYU_STATE.autoChainReadyLevel == targetChainLevel
-                                    and RYU_STATE.chainSelectionReady == true
-
-                                if not alreadyReady then
-                                    RYU_STATE.chainSelectionReady = false
-                                    RYU_STATE.autoChainReadyCharacter = nil
-                                    RYU_STATE.autoChainReadyLevel = nil
-                                    RYU_STATE.chainRunBusy = true
-                                    local callOk, equipped, chainName, reason =
-                                        pcall(runAutoChainAfterReturn, character)
-                                    RYU_STATE.chainRunBusy = false
-
-                                    if callOk and equipped == true then
-                                        RYU_STATE.chainSelectionReady = true
-                                        RYU_STATE.autoChainReadyCharacter = character
-                                        RYU_STATE.autoChainReadyLevel = targetChainLevel
-                                        markBodyToolFamily("CHAIN")
-                                        if RYU_STATE.autoDumbbellEnabled then
-                                            RYU_STATE.forceDumbbellReselect = true
-                                        end
-                                        selectedChainBeforeReturn = true
-                                        setStatus("AUTO CHAIN " .. tostring(chainName) .. " EQUIPADA • RETORNANDO BT", RYU_STATE.COLORS.Green)
-                                        print("[RYU CHAIN] Reequipada antes do retorno BT:", tostring(reason))
-                                    else
-                                        RYU_STATE.chainSelectionReady = false
-                                        RYU_STATE.autoChainReadyCharacter = nil
-                                        RYU_STATE.autoChainReadyLevel = nil
-                                        RYU_STATE.pendingReturn = nil
-                                        RYU_STATE.lastNavigatedBTIndex = 0
-                                        RYU_STATE.AUTOMATION_MANAGER.LastBTAreaMode = nil
-                                        setStatus("AUTO CHAIN • REEQUIPANDO • AREA BT AGUARDANDO", RYU_STATE.COLORS.Amber)
-                                        warn("[RYU CHAIN] Retorno BT aguardando selecao confirmada:", callOk and tostring(reason) or tostring(equipped))
-                                        return
-                                    end
-                                else
-                                    selectedChainBeforeReturn = true
-                                end
-                            elseif RYU_STATE.autoEquipChainEnabled then
-                                RYU_STATE.chainSelectionReady = true
-                                RYU_STATE.autoChainReadyCharacter = character
-                                RYU_STATE.autoChainReadyLevel = nil
                             end
 
                             currentBT = tonumber(readPlayerStatValue("BT")) or currentBT
@@ -9741,20 +9742,6 @@ local function processReturn(record, deadCharacter)
                                 tostring(bestArea.Name),
                                 formatBTRequirementValue(threshold, bestArea.Requirement, bestArea.EntryDecimals)
                             ))
-                            if RYU_STATE.autoEquipChainEnabled and areaMode == "CHAIN"
-                                and (not selectedChainBeforeReturn
-                                    or RYU_STATE.autoChainReadyLevel ~= activeChainLevel) then
-                                RYU_STATE.chainSelectionReady = false
-                                RYU_STATE.autoChainReadyCharacter = nil
-                                RYU_STATE.autoChainReadyLevel = nil
-                                RYU_STATE.pendingReturn = nil
-                                RYU_STATE.lastNavigatedBTIndex = 0
-                                RYU_STATE.AUTOMATION_MANAGER.LastBTAreaMode = nil
-                                RYU_STATE.lastBTPositionCorrectionAt = 0
-                                setStatus("AUTO CHAIN • BT MUDOU • RESELECIONANDO ANTES DO RETORNO", RYU_STATE.COLORS.Amber)
-                                return
-                            end
-
                             -- The Chain selection starts at death+3s. Hold the actual area
                             -- teleport until death+5s, or longer if Chain/area loading needs it.
                             while returnIsActive()
@@ -9813,9 +9800,13 @@ local function processReturn(record, deadCharacter)
                         RYU_STATE.chainRunBusy = false
 
                         if RYU_STATE.autoEquipChainEnabled and returnBTIndex then
-                            RYU_STATE.chainSelectionReady = true
-                            RYU_STATE.autoChainReadyCharacter = character
-                            RYU_STATE.autoChainReadyLevel = returnBTChainLevel
+                            RYU_STATE.chainSelectionReady = false
+                            RYU_STATE.autoChainReadyCharacter = nil
+                            RYU_STATE.autoChainReadyLevel = nil
+                            setStatus(
+                                "AUTO AREA BT • " .. tostring(returnBTAreaName or "AREA BT") .. " • SELECIONANDO CHAIN",
+                                RYU_STATE.COLORS.Amber
+                            )
                         elseif RYU_STATE.autoEquipChainEnabled then
                             RYU_STATE.chainSelectionReady = true
                             RYU_STATE.autoChainReadyCharacter = character

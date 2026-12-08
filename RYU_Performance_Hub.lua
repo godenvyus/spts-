@@ -10214,9 +10214,9 @@ keepConnection(RYU_STATE.autoAreaBTButton.MouseButton1Click:Connect(function()
         autoChainLastCharacter = nil
         setStatus("AUTO AREA BT • LENDO BT E INICIANDO SELECAO...", RYU_STATE.COLORS.Green)
 
-        -- Kick both stages immediately on the click instead of waiting for the next
-        -- polling pass. Chain selection runs first; the area evaluator follows once
-        -- the Chain has been confirmed by the existing selector routine.
+        -- Evaluate BT immediately. This displays the detected Chain/area at once;
+        -- the dedicated Chain worker performs selection on its next 0.20s pass,
+        -- avoiding two simultaneous Chain-menu attempts.
         task.spawn(function()
             task.wait()
             if RYU_STATE.cleaned or not RYU_STATE.autoAreaBTEnabled then return end
@@ -10229,14 +10229,7 @@ keepConnection(RYU_STATE.autoAreaBTButton.MouseButton1Click:Connect(function()
                 )
                 return
             end
-
-            runAutoChainCycle()
-            if RYU_STATE.cleaned or not RYU_STATE.autoAreaBTEnabled then return end
-            if RYU_STATE.chainSelectionReady
-                and (not RYU_STATE.autoEquipChainEnabled
-                    or RYU_STATE.autoChainReadyCharacter == RYU_STATE.player.Character) then
-                evaluateAutoAreaBT(readPlayerStatValue("BT") or liveBT)
-            end
+            evaluateAutoAreaBT(liveBT)
         end)
     else
         if RYU_STATE.pendingReturn and RYU_STATE.pendingReturn.ReturnToBestBTArea then

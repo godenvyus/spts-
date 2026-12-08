@@ -4335,7 +4335,7 @@ local function selectChainLevel(character, selectedLevel)
     return selected == true, reason
 end
 
-local getBestAutoChainLevel
+local getBestAutoChainLevel, meetsBTEntryRequirement
 
 --// STAT READER + AUTOMATIC TRAINING AREA PROGRESSION
 --// Requirements refreshed from the SPTS Wiki (Dec 1, 2026).
@@ -4813,7 +4813,7 @@ local function getAreaEntryRequirement(statKey, area)
 end
 
 -- Keep the one-last-digit BT gate, but absorb only floating-point representation noise.
-local function meetsBTEntryRequirement(btValue, area)
+meetsBTEntryRequirement = function(btValue, area)
     if type(btValue) ~= "number" or not area then return false end
     local threshold = getAreaEntryRequirement("BT", area)
     local tolerance = math.max(math.abs(threshold) * 1e-12, 1e-12)

@@ -9684,10 +9684,9 @@ local function processReturn(record, deadCharacter)
                     -- Keep retrying this same Character if Roblox finishes assembling it late.
                     task.wait(0.25)
                 elseif humanoid.Health > 0 then
-                    -- Auto Area BT waits five seconds from the death timestamp,
+                    -- Auto Area BT waits three seconds after the new Character and root are ready,
                     -- returns to the best unlocked area first, then selects the Chain there.
-                    local deathAt = tonumber(record.DeathAt) or os.clock()
-                    local areaReturnAt = deathAt + 5
+                    local areaReturnAt = os.clock() + 3
                     local deadline = record.ReturnToBestBTArea
                         and areaReturnAt
                         or (os.clock() + RYU_STATE.CONFIG.RESPAWN_DELAY)
@@ -9837,7 +9836,7 @@ local function processReturn(record, deadCharacter)
                                 tostring(bestArea.Name),
                                 formatBTRequirementValue(threshold, bestArea.Requirement, bestArea.EntryDecimals)
                             ))
-                            -- Preserve the five-second minimum from death before entering the area.
+                            -- Preserve the three-second minimum after respawn before entering the area.
                             -- If streaming/destination lookup takes longer, the return may take longer too.
                             while returnIsActive()
                                 and RYU_STATE.player.Character == character

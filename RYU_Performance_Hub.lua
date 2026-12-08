@@ -4814,9 +4814,12 @@ local function getBestUnlockedAreaIndex(statValue, areaList, statKey)
 
     for index, area in ipairs(areaList) do
         local threshold = getAreaEntryRequirement(statKey, area)
-        local reached = statKey == "BT"
-            and meetsBTEntryRequirement(statValue, area)
-            or statValue >= threshold
+        local reached
+        if statKey == "BT" then
+            reached = meetsBTEntryRequirement(statValue, area)
+        else
+            reached = statValue >= threshold
+        end
         if reached then
             bestIndex = index
         else
@@ -5147,10 +5150,15 @@ local function teleportToTrainingArea(statKey, index, area)
     if RYU_STATE.cleaned or RYU_STATE.AUTOMATION_MANAGER.IsBlocked("AREA") then return false end
     if statKey == "BT" then
         if not RYU_STATE.autoAreaBTEnabled then return false end
-        local activeList = RYU_STATE.SMART_TRAINING.GetActiveBodyAreaList(readPlayerStatValue("BT") or 0)
+        local activeList, activeMode, activeChainLevel =
+            RYU_STATE.SMART_TRAINING.GetActiveBodyAreaList(readPlayerStatValue("BT") or 0)
         if not activeList or activeList[index] ~= area then return false end
-        -- Area navigation is independent from Auto Equip Chain readiness.
-        -- Auto Chain keeps its existing post-respawn sequence; it must not freeze BT progression.
+        if activeMode == "CHAIN" and RYU_STATE.autoEquipChainEnabled then
+            local chainReady = RYU_STATE.autoChainReadyCharacter == RYU_STATE.player.Character
+                and RYU_STATE.autoChainReadyLevel == activeChainLevel
+                and RYU_STATE.chainSelectionReady == true
+            if not chainReady then return false end
+        end
     elseif statKey == "FS" then
         if not RYU_STATE.autoAreaFSEnabled then return false end
         local bestFSIndex = RYU_STATE.SMART_TRAINING.GetBestFSAreaIndex(readPlayerStatValue("FS") or 0)
@@ -5170,12 +5178,17 @@ local function teleportToTrainingArea(statKey, index, area)
     local destination = getAreaDestination(area)
     if RYU_STATE.cleaned then return false end
     if statKey == "BT" then
-        local activeList = RYU_STATE.SMART_TRAINING.GetActiveBodyAreaList(readPlayerStatValue("BT") or 0)
+        local activeList, activeMode, activeChainLevel =
+            RYU_STATE.SMART_TRAINING.GetActiveBodyAreaList(readPlayerStatValue("BT") or 0)
         if not RYU_STATE.autoAreaBTEnabled or not activeList or activeList[index] ~= area then
             return false
         end
-        -- Area navigation is independent from Auto Equip Chain readiness.
-        -- Auto Chain keeps its existing post-respawn sequence; it must not freeze BT progression.
+        if activeMode == "CHAIN" and RYU_STATE.autoEquipChainEnabled then
+            local chainReady = RYU_STATE.autoChainReadyCharacter == RYU_STATE.player.Character
+                and RYU_STATE.autoChainReadyLevel == activeChainLevel
+                and RYU_STATE.chainSelectionReady == true
+            if not chainReady then return false end
+        end
     elseif statKey == "FS" then
         local bestFSIndex = RYU_STATE.SMART_TRAINING.GetBestFSAreaIndex(readPlayerStatValue("FS") or 0)
         if not RYU_STATE.autoAreaFSEnabled or RYU_STATE.FS_AREAS[index] ~= area
@@ -5448,7 +5461,7 @@ local function evaluateAutoAreaFS(statValue)
     teleportToTrainingArea("FS", bestIndex, targetArea)
 end
 
--- Auto Chain uses the short-cycle verified selection pattern of Auto Dumbbell.
+-- Auto Area BT owns the short-cycle verified Chain selection pattern.
 local autoChainNextMenuRetryAt = 0
 local autoChainLastCharacter = nil
 
@@ -10089,7 +10102,6 @@ keepConnection(RYU_STATE.autoAreaBTButton.MouseButton1Click:Connect(function()
         RYU_STATE.CONFIG.AUTO_RESPAWN = false
         RYU_STATE.autoAreaFSEnabled = false
         RYU_STATE.autoAreaPsyEnabled = false
-        RYU_STATE.pendingReturn = RYU_STATE.pendingReturn
         if RYU_STATE.pendingReturn then
             RYU_STATE.pendingReturn.ReturnToBestBTArea = true
             RYU_STATE.pendingReturn.CFrame = nil

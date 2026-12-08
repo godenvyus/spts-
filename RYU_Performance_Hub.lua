@@ -9776,9 +9776,9 @@ local function processReturn(record, deadCharacter)
                             root.AssemblyLinearVelocity = Vector3.zero
                             root.AssemblyAngularVelocity = Vector3.zero
                         end)
-                        RYU_STATE.pendingReturn = nil
 
                         if not success then
+                            RYU_STATE.pendingReturn = nil
                             setStatus("POSITION RESTORE FAILED", RYU_STATE.COLORS.Accent)
                             warn("[RYU] Respawn PivotTo failed:", teleportError)
                             return
@@ -9830,6 +9830,10 @@ local function processReturn(record, deadCharacter)
                         else
                             setStatus(returnBTIndex and "AUTO AREA BT • RETORNO CONCLUIDO" or "POSITION RESTORED", RYU_STATE.COLORS.Green)
                         end
+
+                        -- The new Character is now positioned and stable. Only now may the Chain
+                        -- monitor continue; this prevents selection from racing the respawn routine.
+                        RYU_STATE.pendingReturn = nil
 
                         -- Roblox can apply a late spawn correction after the first local PivotTo.
                         -- Re-check the selected BT area once the new Character has settled.

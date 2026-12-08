@@ -5543,11 +5543,31 @@ end
 local autoChainNextMenuRetryAt = 0
 local autoChainLastCharacter = nil
 
+-- Never leave the activation message on screen when another automation owns a lock.
+local function getAutoAreaBTBlockReason()
+    if RYU_STATE.pendingReturn then return "RETORNO POS-MORTE" end
+    if RYU_STATE.chainRunBusy then return "SELECAO DE CHAIN" end
+    if RYU_STATE.questInteractionBusy then return "QUEST INTERAGINDO" end
+    if RYU_STATE.autoClaimBusy then return "AUTO CLAIM" end
+    if RYU_STATE.questActionBusy then return "AUTO QUEST" end
+    if RYU_STATE.AUTOMATION_MANAGER.HuntBusy == true then return "AUTO HUNT" end
+    if RYU_STATE.BODY_TOOL_SWITCH.MenuBusy then
+        return "SELETOR OCUPADO: " .. tostring(RYU_STATE.BODY_TOOL_SWITCH.MenuBusy)
+    end
+    return nil
+end
+
 local function runAutoChainCycle()
     if RYU_STATE.cleaned or not RYU_STATE.autoEquipChainEnabled then return end
-    if RYU_STATE.pendingReturn or RYU_STATE.chainRunBusy
-        or RYU_STATE.questInteractionBusy or RYU_STATE.autoClaimBusy
-        or RYU_STATE.questActionBusy or RYU_STATE.AUTOMATION_MANAGER.HuntBusy == true then return end
+    local blockReason = getAutoAreaBTBlockReason()
+    if blockReason then
+        setAutoAreaBTStage(
+            "WAIT_" .. blockReason:gsub("[^%w]", "_"),
+            "AUTO AREA BT • AGUARDANDO: " .. blockReason,
+            RYU_STATE.COLORS.Amber
+        )
+        return
+    end
 
     local character = RYU_STATE.player.Character
     if character ~= autoChainLastCharacter then
@@ -5587,8 +5607,25 @@ local function runAutoChainCycle()
         return
     end
 
-    if RYU_STATE.BODY_TOOL_SWITCH.MenuBusy or os.clock() < autoChainNextMenuRetryAt then return end
-    if not waitForBodyToolSwitch("CHAIN", character) then return end
+    if RYU_STATE.BODY_TOOL_SWITCH.MenuBusy or os.clock() < autoChainNextMenuRetryAt then
+        local busyReason = RYU_STATE.BODY_TOOL_SWITCH.MenuBusy
+            and ("SELETOR OCUPADO: " .. tostring(RYU_STATE.BODY_TOOL_SWITCH.MenuBusy))
+            or "INTERVALO DE TROCA DE FERRAMENTA"
+        setAutoAreaBTStage(
+            "WAIT_TOOL_SWITCH_" .. tostring(RYU_STATE.BODY_TOOL_SWITCH.MenuBusy or "COOLDOWN"),
+            "AUTO AREA BT • AGUARDANDO: " .. busyReason,
+            RYU_STATE.COLORS.Amber
+        )
+        return
+    end
+    if not waitForBodyToolSwitch("CHAIN", character) then
+        setAutoAreaBTStage(
+            "WAIT_BODY_TOOL_SWITCH",
+            "AUTO AREA BT • AGUARDANDO TROCA DE FERRAMENTA",
+            RYU_STATE.COLORS.Amber
+        )
+        return
+    end
     if RYU_STATE.cleaned or not RYU_STATE.autoEquipChainEnabled
         or RYU_STATE.player.Character ~= character or humanoid.Health <= 0 then return end
 
@@ -5662,6 +5699,16 @@ end
 task.spawn(function()
     while not RYU_STATE.cleaned do
         local blocked = RYU_STATE.AUTOMATION_MANAGER.IsBlocked("AREA")
+        if blocked and RYU_STATE.autoAreaBTEnabled then
+            local blockReason = getAutoAreaBTBlockReason()
+            if blockReason then
+                setAutoAreaBTStage(
+                    "AREA_WAIT_" .. blockReason:gsub("[^%w]", "_"),
+                    "AUTO AREA BT • AGUARDANDO: " .. blockReason,
+                    RYU_STATE.COLORS.Amber
+                )
+            end
+        end
         if not blocked then
             if RYU_STATE.autoAreaBTEnabled then
                 runAreaMonitorRoute("BT", function()
@@ -10163,7 +10210,34 @@ keepConnection(RYU_STATE.autoAreaBTButton.MouseButton1Click:Connect(function()
         RYU_STATE.chainSelectionReady = false
         RYU_STATE.autoChainReadyCharacter = nil
         RYU_STATE.autoChainReadyLevel = nil
-        setStatus("AUTO AREA BT • DETECTANDO BT, CHAIN E MELHOR AREA", RYU_STATE.COLORS.Green)
+        autoChainNextMenuRetryAt = 0
+        autoChainLastCharacter = nil
+        setStatus("AUTO AREA BT • LENDO BT E INICIANDO SELECAO...", RYU_STATE.COLORS.Green)
+
+        -- Kick both stages immediately on the click instead of waiting for the next
+        -- polling pass. Chain selection runs first; the area evaluator follows once
+        -- the Chain has been confirmed by the existing selector routine.
+        task.spawn(function()
+            task.wait()
+            if RYU_STATE.cleaned or not RYU_STATE.autoAreaBTEnabled then return end
+            local liveBT = readPlayerStatValue("BT")
+            if type(liveBT) ~= "number" then
+                setAutoAreaBTStage(
+                    "ACTIVATION_BT_UNREADABLE",
+                    "AUTO AREA BT • NAO CONSEGUI LER BODY TOUGHNESS",
+                    RYU_STATE.COLORS.Amber
+                )
+                return
+            end
+
+            runAutoChainCycle()
+            if RYU_STATE.cleaned or not RYU_STATE.autoAreaBTEnabled then return end
+            if RYU_STATE.chainSelectionReady
+                and (not RYU_STATE.autoEquipChainEnabled
+                    or RYU_STATE.autoChainReadyCharacter == RYU_STATE.player.Character) then
+                evaluateAutoAreaBT(readPlayerStatValue("BT") or liveBT)
+            end
+        end)
     else
         if RYU_STATE.pendingReturn and RYU_STATE.pendingReturn.ReturnToBestBTArea then
             RYU_STATE.pendingReturn = nil

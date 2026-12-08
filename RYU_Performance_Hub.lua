@@ -87,6 +87,9 @@ RYU_STATE.CONFIG = {
     WEIGHT_MENU_TIMEOUT = 2.0,
     WEIGHT_ACTION_HOLD = 0.35,
     AUTO_AREA_SCAN_INTERVAL = 2.0,
+    AUTO_AREA_BT_SCAN_INTERVAL = 0.75,
+    BT_POSITION_CORRECTION_INTERVAL = 1.5,
+    BT_RESPAWN_REUSE_RADIUS = 160,
     QUEST_SCAN_INTERVAL = 3.5,
     AUTO_CLAIM_SCAN_INTERVAL = 15.0,
     HUNT_SCAN_INTERVAL = 1.5,
@@ -5244,6 +5247,7 @@ local function teleportToTrainingArea(statKey, index, area)
 
     if statKey == "BT" then
         RYU_STATE.lastNavigatedBTIndex = index
+        RYU_STATE.lastBTPositionCorrectionAt = os.clock()
     elseif statKey == "FS" then
         RYU_STATE.lastNavigatedFSIndex = index
     else
@@ -5360,6 +5364,7 @@ local function evaluateAutoAreaBT(statValue)
             RYU_STATE.chainSelectionReady =
                 RYU_STATE.autoChainReadyCharacter == RYU_STATE.player.Character
                 and RYU_STATE.autoChainReadyLevel == activeChainLevel
+                and RYU_STATE.chainSelectionReady == true
         elseif activeChainLevel ~= RYU_STATE.selectedChainLevel then
             RYU_STATE.chainSelectionReady = true
         end
@@ -5370,6 +5375,7 @@ local function evaluateAutoAreaBT(statValue)
     if RYU_STATE.autoEquipChainEnabled and activeChainLevel then
         local chainReady = RYU_STATE.autoChainReadyCharacter == RYU_STATE.player.Character
             and RYU_STATE.autoChainReadyLevel == activeChainLevel
+            and RYU_STATE.chainSelectionReady == true
         if not chainReady then
             RYU_STATE.chainSelectionReady = false
             if RYU_STATE.areaBTStatusLabel and RYU_STATE.areaBTStatusLabel.Parent then
@@ -5386,21 +5392,28 @@ local function evaluateAutoAreaBT(statValue)
     if bestIndex <= 0 then return end
 
     local targetArea = areaList[bestIndex]
-    if bestIndex > RYU_STATE.lastNavigatedBTIndex then
+    -- A changed index in either direction means the old route is stale.
+    -- Do not rely on a monotonically increasing area index after stats/respawn updates.
+    if bestIndex ~= RYU_STATE.lastNavigatedBTIndex then
         teleportToTrainingArea("BT", bestIndex, targetArea)
         return
     end
 
-    -- Keep Auto Area BT active after knockback, respawn displacement or manual movement.
-    if bestIndex == RYU_STATE.lastNavigatedBTIndex then
-        local character = RYU_STATE.player.Character
-        local root = character and character:FindFirstChild("HumanoidRootPart")
-        local destination = root and getAreaDestination(targetArea)
-        local distance = root and destination and (root.Position - destination.Position).Magnitude
-        local now = os.clock()
-        if distance and distance > 28 and now - (RYU_STATE.lastBTPositionCorrectionAt or 0) >= 8 then
-            RYU_STATE.lastBTPositionCorrectionAt = now
-            teleportToTrainingArea("BT", bestIndex, targetArea)
+    -- Continuous guardian: recover from knockback, death spawn, external teleports
+    -- and manual movement. The cooldown prevents a teleport every scan tick.
+    local character = RYU_STATE.player.Character
+    local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+    local root = character and character:FindFirstChild("HumanoidRootPart")
+    local destination = root and getAreaDestination(targetArea)
+    local distance = root and destination and (root.Position - destination.Position).Magnitude
+    local now = os.clock()
+    if humanoid and humanoid.Health > 0 and distance and distance > 28
+        and now - (RYU_STATE.lastBTPositionCorrectionAt or 0) >= RYU_STATE.CONFIG.BT_POSITION_CORRECTION_INTERVAL then
+        RYU_STATE.lastBTPositionCorrectionAt = now
+        local recovered = teleportToTrainingArea("BT", bestIndex, targetArea)
+        if not recovered then
+            -- Keep retrying on the next guardian cycle if teleport was temporarily blocked.
+            RYU_STATE.lastNavigatedBTIndex = 0
         end
     end
 end
@@ -5601,7 +5614,10 @@ task.spawn(function()
                 end)
             end
         end
-        task.wait(RYU_STATE.CONFIG.AUTO_AREA_SCAN_INTERVAL)
+        local scanInterval = RYU_STATE.autoAreaBTEnabled
+            and RYU_STATE.CONFIG.AUTO_AREA_BT_SCAN_INTERVAL
+            or RYU_STATE.CONFIG.AUTO_AREA_SCAN_INTERVAL
+        task.wait(scanInterval)
     end
 end)
 
@@ -9530,6 +9546,7 @@ local function processReturn(record, deadCharacter)
                                 RYU_STATE.pendingReturn = nil
                                 RYU_STATE.lastNavigatedBTIndex = 0
                                 RYU_STATE.AUTOMATION_MANAGER.LastBTAreaMode = nil
+                                RYU_STATE.lastBTPositionCorrectionAt = 0
                                 setStatus("AUTO AREA BT • AGUARDANDO LEITURA DO BT", RYU_STATE.COLORS.Amber)
                                 warn("[RYU] BT respawn return paused: BT stat was not readable after respawn.")
                                 return
@@ -9594,6 +9611,8 @@ local function processReturn(record, deadCharacter)
                             if not bestArea then
                                 RYU_STATE.pendingReturn = nil
                                 RYU_STATE.lastNavigatedBTIndex = 0
+                                RYU_STATE.AUTOMATION_MANAGER.LastBTAreaMode = nil
+                                RYU_STATE.lastBTPositionCorrectionAt = 0
                                 setStatus("AUTO AREA BT • NENHUMA AREA IDENTIFICADA", RYU_STATE.COLORS.Amber)
                                 warn("[RYU] BT respawn return could not select an area from the active Chain.")
                                 return
@@ -9627,10 +9646,20 @@ local function processReturn(record, deadCharacter)
                             -- saved world CFrame when StreamingEnabled has unloaded the anchor.
                             local expectedMode = areaMode == "CHAIN"
                                 and ("CHAIN_" .. tostring(activeChainLevel or 0)) or "NORMAL"
-                            if not bestDestination
-                                and record.LastBTAreaIndex == bestIndex
+                            local savedAreaCFrameIsValid = record.LastBTAreaIndex == bestIndex
                                 and record.LastBTAreaMode == expectedMode
-                                and typeof(record.LastBTAreaCFrame) == "CFrame" then
+                                and typeof(record.LastBTAreaCFrame) == "CFrame"
+
+                            -- Prefer the exact death position when the player died inside
+                            -- the same best BT area. Otherwise return to the area's anchor.
+                            if bestDestination and savedAreaCFrameIsValid then
+                                local deathSpotDistance =
+                                    (record.LastBTAreaCFrame.Position - bestDestination.Position).Magnitude
+                                if deathSpotDistance <= RYU_STATE.CONFIG.BT_RESPAWN_REUSE_RADIUS then
+                                    bestDestination = record.LastBTAreaCFrame
+                                    print("[RYU] Reusing exact death position inside BT area:", bestArea.Name)
+                                end
+                            elseif not bestDestination and savedAreaCFrameIsValid then
                                 bestDestination = record.LastBTAreaCFrame
                                 print("[RYU] Reusing last confirmed BT area CFrame:", bestArea.Name)
                             end
@@ -9640,6 +9669,7 @@ local function processReturn(record, deadCharacter)
                                 RYU_STATE.lastNavigatedBTIndex = 0
                                 RYU_STATE.AUTOMATION_MANAGER.LastBTAreaMode = nil
                                 RYU_STATE.areaAnchorRetryAt[bestArea.Name] = nil
+                                RYU_STATE.lastBTPositionCorrectionAt = 0
                                 setStatus("AUTO AREA BT • AREA AINDA CARREGANDO • TENTANDO NOVAMENTE", RYU_STATE.COLORS.Amber)
                                 warn("[RYU] BT respawn destination unavailable after retries:", bestArea.Name)
                                 return
@@ -9669,6 +9699,7 @@ local function processReturn(record, deadCharacter)
                                 RYU_STATE.pendingReturn = nil
                                 RYU_STATE.lastNavigatedBTIndex = 0
                                 RYU_STATE.AUTOMATION_MANAGER.LastBTAreaMode = nil
+                                RYU_STATE.lastBTPositionCorrectionAt = 0
                                 setStatus("AUTO CHAIN • BT MUDOU • RESELECIONANDO ANTES DO RETORNO", RYU_STATE.COLORS.Amber)
                                 return
                             end
@@ -9888,18 +9919,25 @@ local function bindCharacter(character)
             local returnToBTArea = RYU_STATE.autoAreaBTEnabled == true
             if RYU_STATE.cleaned or (not RYU_STATE.enabled and not returnToBTArea) then return end
 
+            local deathCFrame = nil
+            if root and root.Parent then
+                local ok, currentCFrame = pcall(function()
+                    return root.CFrame
+                end)
+                if ok then deathCFrame = currentCFrame end
+            end
+
             local savedCFrame = nil
             if not returnToBTArea then
-                savedCFrame = RYU_STATE.lastAliveCFrame
-                if root.Parent then
-                    local ok, currentCFrame = pcall(function()
-                        return root.CFrame
-                    end)
-                    if ok then
-                        savedCFrame = currentCFrame
-                    end
-                end
+                savedCFrame = deathCFrame or RYU_STATE.lastAliveCFrame
                 if not savedCFrame then return end
+            end
+
+            local sameConfirmedAreaAtDeath = false
+            if returnToBTArea and deathCFrame and typeof(RYU_STATE.lastAliveCFrame) == "CFrame" then
+                sameConfirmedAreaAtDeath =
+                    (deathCFrame.Position - RYU_STATE.lastAliveCFrame.Position).Magnitude
+                    <= RYU_STATE.CONFIG.BT_RESPAWN_REUSE_RADIUS
             end
 
             local currentTool = getEquippedToolName(character)
@@ -9915,7 +9953,10 @@ local function bindCharacter(character)
                 DeathAt = os.clock(),
                 LastBTAreaIndex = RYU_STATE.lastNavigatedBTIndex,
                 LastBTAreaMode = RYU_STATE.AUTOMATION_MANAGER.LastBTAreaMode,
-                LastBTAreaCFrame = returnToBTArea and RYU_STATE.lastAliveCFrame or nil,
+                LastBTAreaCFrame = returnToBTArea
+                    and (sameConfirmedAreaAtDeath and deathCFrame or RYU_STATE.lastAliveCFrame)
+                    or nil,
+                DeathCFrame = returnToBTArea and deathCFrame or nil,
             }
 
             RYU_STATE.pendingReturn = record

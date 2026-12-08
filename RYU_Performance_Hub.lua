@@ -4666,7 +4666,8 @@ for chainLevel, chainAreas in pairs(RYU_STATE.CHAIN_BODY_AREAS) do
 end
 
 -- Auto Equip Chain keeps its independent 1% unlock safety margin.
--- Auto Area BT uses one increment of the last written digit, not a percentage.
+-- Auto Area BT adds one last displayed digit by default; Chain III uses the explicit
+-- rounded entry gates configured in its area table above.
 local CHAIN_EQUIP_UNLOCK_MARGIN = 1.01
 
 local BT_REQUIREMENT_SUFFIXES = {

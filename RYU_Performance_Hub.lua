@@ -3914,47 +3914,62 @@ local function getQuestGuiRoots()
     return {}
 end
 
+local function isRYUOwnedChainGuiObject(object)
+    if not object then return false end
+
+    if RYU_STATE.gui and object:IsDescendantOf(RYU_STATE.gui) then
+        return true
+    end
+    if RYU_STATE.blackoutGui and object:IsDescendantOf(RYU_STATE.blackoutGui) then
+        return true
+    end
+
+    return false
+end
+
 local function collectChainMenuTargets()
     local targets = {}
 
     for _, root in ipairs(getChainGuiRoots()) do
-        local ok, descendants = true, RYU_STATE.getCachedDescendants(root, 0.12)
+        local descendants = RYU_STATE.getCachedDescendants(root, 0.12)
 
-        if ok then
-            -- Pass 1: direct button caption/name or a direct caption child.
-            -- Do not parse the complete descendant tree of a container.
-            for _, object in ipairs(descendants) do
-                if object:IsA("GuiButton")
-                    and not (RYU_STATE.gui and object:IsDescendantOf(RYU_STATE.gui))
-                    and isGuiVisible(object) then
+        -- Pass 1: accept only real game buttons, never controls/text from RYU.
+        for _, object in ipairs(descendants) do
+            if object:IsA("GuiButton")
+                and not isRYUOwnedChainGuiObject(object)
+                and isGuiVisible(object) then
 
-                    local level = getDirectChainLevelFromGuiObject(object)
-                    if level and not targets[level] then
-                        targets[level] = object
-                    end
+                local level = getDirectChainLevelFromGuiObject(object)
+                if level and not targets[level] then
+                    targets[level] = object
                 end
             end
+        end
 
-            -- Pass 2: match the actual visible TextLabel caption, then climb
-            -- to its nearest clickable ancestor. This handles ImageButtons.
-            for _, object in ipairs(descendants) do
-                if object:IsA("TextLabel")
-                    and not (RYU_STATE.gui and object:IsDescendantOf(RYU_STATE.gui))
-                    and isGuiVisible(object) then
+        -- Pass 2: resolve a caption only when it belongs to a real clickable
+        -- ancestor. A standalone TextLabel (such as the Overview BT status)
+        -- is information, not a selectable Chain option.
+        for _, object in ipairs(descendants) do
+            if object:IsA("TextLabel")
+                and not isRYUOwnedChainGuiObject(object)
+                and isGuiVisible(object) then
 
-                    local level = getChainLevelFromText(object.Text or "")
-                    if level and not targets[level] then
-                        local target = object
-                        local parent = object.Parent
+                local level = getChainLevelFromText(object.Text or "")
+                if level and not targets[level] then
+                    local target = nil
+                    local parent = object.Parent
 
-                        while parent and parent ~= root do
-                            if parent:IsA("GuiButton") and isGuiVisible(parent) then
-                                target = parent
-                                break
-                            end
-                            parent = parent.Parent
+                    while parent and parent ~= root do
+                        if parent:IsA("GuiButton")
+                            and not isRYUOwnedChainGuiObject(parent)
+                            and isGuiVisible(parent) then
+                            target = parent
+                            break
                         end
+                        parent = parent.Parent
+                    end
 
+                    if target then
                         targets[level] = target
                     end
                 end
@@ -4277,6 +4292,13 @@ local function waitForChainMenu(character, selectedLevel, timeout)
 end
 
 local function openChainMenu(character, selectedLevel)
+    -- If a previous attempt left the picker open, reuse it. Do not unequip
+    -- and re-equip BTWeight on every retry while the menu is already visible.
+    local existingState = scanChainMenuState(selectedLevel)
+    if existingState.IsOpen then
+        return true, existingState, "HUD de Chains ja estava aberto"
+    end
+
     local equipped, tool, equipReason = equipBTWeightForChain(character)
     if not equipped then return false, nil, equipReason end
 
@@ -5735,7 +5757,7 @@ local function runAutoChainCycle()
         updateAllToggles()
         print("[RYU CHAIN] Auto selection confirmed -> Chain " .. roman .. " | BT=" .. formatStatNumber(currentBT))
     else
-        autoChainNextMenuRetryAt = os.clock() + 1.5
+        autoChainNextMenuRetryAt = os.clock() + 3.0
         RYU_STATE.chainSelectionReady = false
         local failure = callOk and tostring(reason or "selecao nao confirmada") or tostring(selected)
         setStatus("AUTO CHAIN " .. roman .. " • RETRY EM 3s • " .. failure, RYU_STATE.COLORS.Amber)
@@ -5753,7 +5775,7 @@ task.spawn(function()
                     RYU_STATE.BODY_TOOL_SWITCH.MenuBusy = nil
                 end
                 warn("[RYU CHAIN] Auto cycle error; retrying:", err)
-                autoChainNextMenuRetryAt = os.clock() + 1.5
+                autoChainNextMenuRetryAt = os.clock() + 3.0
             end
             task.wait(0.20)
         else

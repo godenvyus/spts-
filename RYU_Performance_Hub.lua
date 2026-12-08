@@ -1856,7 +1856,7 @@ RYU_STATE.chainSelectButton.TextSize = 10
 RYU_STATE.makeControlRow(RYU_STATE.trainPage, 5, "Auto Area BT", "Um unico botao: detecta e equipa a Chain correta, escolhe a melhor area BT, mostra a proxima meta e retorna sozinho apos morrer.", RYU_STATE.autoAreaBTButton)
 RYU_STATE.makeControlRow(RYU_STATE.trainPage, 6, "Auto Area FS", "Escolhe Rock, Crystal ou God Star conforme FS e desbloqueios.", RYU_STATE.autoAreaFSButton)
 RYU_STATE.makeControlRow(RYU_STATE.trainPage, 7, "Auto Area PSY", "Seleciona a maior area Psychic ja desbloqueada.", RYU_STATE.autoAreaPsyButton)
-RYU_STATE.makeControlRow(RYU_STATE.trainPage, 8, "Death Grind", "O Auto Area BT exige um incremento do ultimo digito do requisito, independentemente deste ajuste.", RYU_STATE.deathGrindButton)
+RYU_STATE.makeControlRow(RYU_STATE.trainPage, 8, "Death Grind", "O Auto Area BT sempre respeita os limites de entrada configurados para cada area; este ajuste nao libera uma area antes do requisito.", RYU_STATE.deathGrindButton)
 RYU_STATE.makeControlRow(RYU_STATE.trainPage, 9, "Auto Dumbbell", "Equipa o maior dumbbell que seu FS suporta e ativa o treino automaticamente.", RYU_STATE.autoDumbbellButton)
 RYU_STATE.areaFSStatusCard = RYU_STATE.makeCard(RYU_STATE.trainPage, 10, 48)
 RYU_STATE.uiLabel(RYU_STATE.areaFSStatusCard, "FIST STRENGTH PROGRESSION", UDim2.fromOffset(12, 5), UDim2.new(1, -24, 0, 14), 8, RYU_STATE.COLORS.Sub, Enum.Font.GothamBold)
@@ -4336,44 +4336,6 @@ local function selectChainLevel(character, selectedLevel)
 end
 
 local getBestAutoChainLevel
-
-local function runAutoChainAfterReturn(character)
-    if RYU_STATE.cleaned or not RYU_STATE.autoEquipChainEnabled
-        or not character or RYU_STATE.player.Character ~= character then
-        return false, nil, "Auto Chain desativado ou personagem trocado"
-    end
-    local humanoid = character:FindFirstChildOfClass("Humanoid")
-    if not humanoid or humanoid.Health <= 0 then
-        return false, nil, "personagem nao esta vivo"
-    end
-
-    local currentBT = tonumber(readPlayerStatValue("BT")) or 0
-    local targetLevel = getBestAutoChainLevel and getBestAutoChainLevel(currentBT) or nil
-    if not targetLevel then return false, nil, "BT ainda nao libera uma area de Chain" end
-    RYU_STATE.selectedChainLevel = targetLevel
-
-    local roman = RYU_STATE.CHAIN_ROMANS[targetLevel] or tostring(targetLevel)
-    setStatus("RETORNO CONCLUIDO • AUTO CHAIN " .. roman, RYU_STATE.COLORS.Amber)
-    local deadline = os.clock() + 1.5
-    while not RYU_STATE.cleaned and RYU_STATE.autoEquipChainEnabled
-        and RYU_STATE.player.Character == character and humanoid.Health > 0
-        and os.clock() < deadline do
-        task.wait(math.min(0.10, math.max(0, deadline - os.clock())))
-    end
-    if RYU_STATE.cleaned or not RYU_STATE.autoEquipChainEnabled
-        or RYU_STATE.player.Character ~= character or humanoid.Health <= 0 then
-        return false, nil, "cancelado antes de equipar BTWeight"
-    end
-    if not waitForBodyToolSwitch("CHAIN", character) then
-        return false, nil, "troca para Chain cancelada durante cooldown de 2s"
-    end
-
-    setStatus("AUTO CHAIN • EQUIPANDO CHAIN " .. roman, RYU_STATE.COLORS.Amber)
-    local callOk, selected, reason = pcall(selectChainLevel, character, targetLevel)
-    if not callOk then return false, nil, tostring(selected) end
-    if not selected then return false, nil, tostring(reason or "falha ao selecionar Chain") end
-    return true, "Chain " .. roman, tostring(reason)
-end
 
 --// STAT READER + AUTOMATIC TRAINING AREA PROGRESSION
 --// Requirements refreshed from the SPTS Wiki (Dec 1, 2026).
@@ -9742,8 +9704,8 @@ local function processReturn(record, deadCharacter)
                                 tostring(bestArea.Name),
                                 formatBTRequirementValue(threshold, bestArea.Requirement, bestArea.EntryDecimals)
                             ))
-                            -- The Chain selection starts at death+3s. Hold the actual area
-                            -- teleport until death+5s, or longer if Chain/area loading needs it.
+                            -- Preserve the five-second minimum from death before entering the area.
+                            -- If streaming/destination lookup takes longer, the return may take longer too.
                             while returnIsActive()
                                 and RYU_STATE.player.Character == character
                                 and humanoid.Health > 0
@@ -10314,7 +10276,7 @@ keepConnection(RYU_STATE.deathGrindButton.MouseButton1Click:Connect(function()
     )
     updateAllToggles()
     saveSettings()
-    print("[RYU] Death Grind:", RYU_STATE.SMART_TRAINING.DeathGrindEnabled and "ON (Auto Area BT: +1 last digit)" or "OFF (Auto Area BT: +1 last digit)")
+    print("[RYU] Death Grind:", RYU_STATE.SMART_TRAINING.DeathGrindEnabled and "ON (BT area gates remain enforced)" or "OFF (BT area gates remain enforced)")
 end))
 
 RYU_STATE.QUEST_PRIORITY_CYCLE = {"AUTO", "BT", "FS", "PSY", "MS", "JF"}
@@ -11609,7 +11571,7 @@ print("[RYU] UI animation: " .. tostring(1 / RYU_STATE.CONFIG.UI_ANIMATION_INTER
 print("[RYU] FPS profile: stat memo + GUI tree snapshots + smaller Debloat batches + FS hold cooldown")
 print("[RYU] Overview: embedded inside Black Screen; main panel auto-minimizes when enabled")
 print("[RYU] Auto Invisible delay: " .. tostring(RYU_STATE.CONFIG.AUTO_INVISIBLE_DELAY) .. " seconds")
-print("[RYU] Sequencia Chain v21.21: retorno -> 1.5s -> BTWeight EquipTool -> 0.85s -> HUD -> Chain -> verificacao")
+print("[RYU] Sequencia Chain: morte -> espera 5s -> retorno a area -> BTWeight -> Chain -> verificacao")
 print("[RYU] Chain automatica atual:", ({"I", "II", "III", "IV"})[RYU_STATE.selectedChainLevel])
 print("[RYU] Auto Area BT: detecta BT + equipa Chain via BTWeight/HUD + seleciona a melhor area sem tecla")
 print("[RYU] Chain: sem tecla 5 e sem Tool:Activate; seleciona via sinal da GUI quando disponivel")
@@ -11624,7 +11586,7 @@ print("[RYU] Weight menu delay:", RYU_STATE.CONFIG.WEIGHT_MENU_OPEN_DELAY, "time
 print("[RYU] MS/JF anchors: dynamically detected treadmill/trampoline; no guessed coordinates")
 print("[RYU] Quest scan interval:", RYU_STATE.CONFIG.QUEST_SCAN_INTERVAL, "seconds")
 print("[RYU] Daily/Weekly claim scan interval:", RYU_STATE.CONFIG.AUTO_CLAIM_SCAN_INTERVAL, "seconds")
-print("[RYU] Death Grind:", RYU_STATE.SMART_TRAINING.DeathGrindEnabled and "ON (Auto Area BT requires one extra last digit)" or "OFF (Auto Area BT requires one extra last digit)")
+print("[RYU] Death Grind:", RYU_STATE.SMART_TRAINING.DeathGrindEnabled and "ON (BT area entry gates are enforced)" or "OFF (BT area entry gates are enforced)")
 print("[RYU] Quest priority:", RYU_STATE.SMART_TRAINING.QuestPriorityMode)
 print("[RYU] Simultaneous BT + PSY:", RYU_STATE.SMART_TRAINING.QuestCombineBtPsyEnabled)
 print("[RYU] Central manager: RESPAWN > CHAIN > SATH/QUEST/CLAIM > AREA")

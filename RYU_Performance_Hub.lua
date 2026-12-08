@@ -5165,12 +5165,17 @@ local function getAreaDestination(area)
 end
 
 local function teleportToTrainingArea(statKey, index, area)
-    if RYU_STATE.cleaned or RYU_STATE.AUTOMATION_MANAGER.IsBlocked("AREA") then return false end
+    if RYU_STATE.cleaned then return false, "hub finalizado" end
+    if RYU_STATE.AUTOMATION_MANAGER.IsBlocked("AREA") then
+        return false, "bloqueado por " .. tostring(RYU_STATE.AUTOMATION_MANAGER.GetOwner())
+    end
     if statKey == "BT" then
-        if not RYU_STATE.autoAreaBTEnabled then return false end
+        if not RYU_STATE.autoAreaBTEnabled then return false, "Auto Area BT esta desligado" end
         local activeList, activeMode, activeChainLevel =
             RYU_STATE.SMART_TRAINING.GetActiveBodyAreaList(readPlayerStatValue("BT") or 0)
-        if not activeList or activeList[index] ~= area then return false end
+        if not activeList or activeList[index] ~= area then
+            return false, "a area selecionada mudou durante a validacao"
+        end
     elseif statKey == "FS" then
         if not RYU_STATE.autoAreaFSEnabled then return false end
         local bestFSIndex = RYU_STATE.SMART_TRAINING.GetBestFSAreaIndex(readPlayerStatValue("FS") or 0)
@@ -5184,7 +5189,7 @@ local function teleportToTrainingArea(statKey, index, area)
     local root = character and character:FindFirstChild("HumanoidRootPart")
 
     if not character or not humanoid or not root or humanoid.Health <= 0 then
-        return false
+        return false, "personagem, Humanoid ou HumanoidRootPart indisponivel"
     end
 
     local destination = getAreaDestination(area)
@@ -5193,7 +5198,7 @@ local function teleportToTrainingArea(statKey, index, area)
         local activeList, activeMode, activeChainLevel =
             RYU_STATE.SMART_TRAINING.GetActiveBodyAreaList(readPlayerStatValue("BT") or 0)
         if not RYU_STATE.autoAreaBTEnabled or not activeList or activeList[index] ~= area then
-            return false
+            return false, "a Chain/area mudou antes do teleporte"
         end
     elseif statKey == "FS" then
         local bestFSIndex = RYU_STATE.SMART_TRAINING.GetBestFSAreaIndex(readPlayerStatValue("FS") or 0)
@@ -5213,9 +5218,11 @@ local function teleportToTrainingArea(statKey, index, area)
             return false
         end
     end
-    if RYU_STATE.player.Character ~= character or humanoid.Health <= 0 or not root.Parent
-        or RYU_STATE.AUTOMATION_MANAGER.IsBlocked("AREA") then
-        return false
+    if RYU_STATE.player.Character ~= character or humanoid.Health <= 0 or not root.Parent then
+        return false, "personagem mudou ou morreu antes do teleporte"
+    end
+    if RYU_STATE.AUTOMATION_MANAGER.IsBlocked("AREA") then
+        return false, "bloqueado antes do PivotTo por " .. tostring(RYU_STATE.AUTOMATION_MANAGER.GetOwner())
     end
     if not destination then
         local areaStatusLabel = statKey == "BT" and RYU_STATE.areaBTStatusLabel or (statKey == "FS" and RYU_STATE.areaFSStatusLabel or RYU_STATE.areaPsyStatusLabel)
@@ -5229,7 +5236,7 @@ local function teleportToTrainingArea(statKey, index, area)
             warn("[RYU] Area anchor not found; not guessing a teleport position:", area.Name)
             RYU_STATE.lastAreaDiagnosticAt[area.Name] = os.clock()
         end
-        return false
+        return false, "destino/coordenada nao resolvido para " .. tostring(area and area.Name)
     end
 
     RYU_STATE.AUTOMATION_MANAGER.AreaTeleportBusy = true
@@ -5242,7 +5249,7 @@ local function teleportToTrainingArea(statKey, index, area)
 
     if not ok then
         warn("[RYU] Area teleport failed:", statKey, area.Name, err)
-        return false
+        return false, "PivotTo falhou: " .. tostring(err)
     end
 
     -- Seed Auto Respawn's return point immediately, not after the next position sample.
@@ -5264,7 +5271,7 @@ local function teleportToTrainingArea(statKey, index, area)
         formatStatNumber(getAreaEntryRequirement(statKey, area))
     ))
     setStatus("AUTO AREA " .. statKey .. ": " .. area.Name, RYU_STATE.COLORS.Green)
-    return true
+    return true, "teleporte concluido"
 end
 
 local function updateAreaStatus(statKey, statValue, areaList, lastIndex, activeChainLevel)
@@ -5407,7 +5414,21 @@ local function evaluateAutoAreaBT(statValue)
             "AUTO AREA BT • ENTRANDO EM: " .. targetArea.Name,
             RYU_STATE.COLORS.Accent
         )
-        teleportToTrainingArea("BT", bestIndex, targetArea)
+        print(string.format(
+            "[RYU BT] BT=%s | mode=%s | chain=%s | area=%s | index=%d",
+            formatStatNumber(statValue), tostring(modeKey),
+            tostring(activeChainLevel or "NORMAL"), tostring(targetArea.Name), bestIndex
+        ))
+        local moved, moveReason = teleportToTrainingArea("BT", bestIndex, targetArea)
+        if not moved then
+            local detail = tostring(moveReason or "motivo nao informado")
+            setAutoAreaBTStage(
+                "TELEPORT_FAILED_" .. modeKey .. "_" .. tostring(bestIndex) .. "_" .. detail:gsub("[^%w]", "_"),
+                "AUTO AREA BT • TELEPORTE FALHOU: " .. detail,
+                RYU_STATE.COLORS.Amber
+            )
+            warn("[RYU BT] Teleport not executed:", detail)
+        end
         return
     end
 
@@ -5432,9 +5453,16 @@ local function evaluateAutoAreaBT(statValue)
             RYU_STATE.COLORS.Accent
         )
         RYU_STATE.lastBTPositionCorrectionAt = now
-        local recovered = teleportToTrainingArea("BT", bestIndex, targetArea)
+        local recovered, recoverReason = teleportToTrainingArea("BT", bestIndex, targetArea)
         if not recovered then
             RYU_STATE.lastNavigatedBTIndex = 0
+            local detail = tostring(recoverReason or "motivo nao informado")
+            setAutoAreaBTStage(
+                "CORRECTION_FAILED_" .. modeKey .. "_" .. tostring(bestIndex) .. "_" .. detail:gsub("[^%w]", "_"),
+                "AUTO AREA BT • RETORNO FALHOU: " .. detail,
+                RYU_STATE.COLORS.Amber
+            )
+            warn("[RYU BT] Position correction failed:", detail)
         end
     elseif distance and distance <= 28 then
         setAutoAreaBTStage(

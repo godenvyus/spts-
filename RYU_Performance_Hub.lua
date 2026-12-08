@@ -574,6 +574,7 @@ RYU_STATE.selectedChainLevel = RYU_STATE.CONFIG.SELECTED_CHAIN
 RYU_STATE.autoAreaBTEnabled = RYU_STATE.CONFIG.AUTO_AREA_BT
 RYU_STATE.autoAreaFSEnabled = RYU_STATE.CONFIG.AUTO_AREA_FS
 RYU_STATE.autoAreaPsyEnabled = RYU_STATE.CONFIG.AUTO_AREA_PSY
+RYU_STATE.autoAreaPsyOwnsRespawn = false
 RYU_STATE.autoQuestEnabled = RYU_STATE.CONFIG.AUTO_QUEST
 RYU_STATE.autoClaimQuestsEnabled = RYU_STATE.CONFIG.AUTO_CLAIM_QUESTS
 RYU_STATE.autoHuntEnabled = RYU_STATE.CONFIG.AUTO_HUNT
@@ -603,7 +604,12 @@ else
 end
 if RYU_STATE.autoAreaBTEnabled then
     RYU_STATE.autoAreaFSEnabled = false
-    -- Auto Area BT owns the respawn return and must not compete with the saved-position system.
+    RYU_STATE.autoAreaPsyEnabled = false
+    RYU_STATE.enabled = false
+    RYU_STATE.CONFIG.AUTO_RESPAWN = false
+elseif RYU_STATE.autoAreaPsyEnabled then
+    RYU_STATE.autoAreaFSEnabled = false
+    RYU_STATE.autoAreaPsyOwnsRespawn = true
     RYU_STATE.enabled = false
     RYU_STATE.CONFIG.AUTO_RESPAWN = false
 end
@@ -664,6 +670,7 @@ RYU_STATE.claimedButtonTimes = setmetatable({}, {__mode = "k"})
 RYU_STATE.questSavedAreaBT = RYU_STATE.autoAreaBTEnabled
 RYU_STATE.questSavedAreaFS = RYU_STATE.autoAreaFSEnabled
 RYU_STATE.questSavedAreaPsy = RYU_STATE.autoAreaPsyEnabled
+RYU_STATE.questSavedAreaPsyOwnsRespawn = RYU_STATE.autoAreaPsyOwnsRespawn
 RYU_STATE.MAIN_QUEST = {
     LastClaimedTier = math.clamp(math.floor(RYU_STATE.CONFIG.MAIN_QUEST_LAST_CLAIMED_TIER or 0), 0, 30),
     ActiveTier = nil,
@@ -4833,16 +4840,16 @@ RYU_STATE.SMART_TRAINING.GetActiveBodyAreaList = function(btValue)
 end
 
 RYU_STATE.PSY_AREAS = {
-    {Name = "First Lawn", Requirement = 1e6, Position = Vector3.new(-2528, 5486, -537)},
-    {Name = "Second Lawn", Requirement = 1e9, Position = Vector3.new(-2564, 5501, -438)},
-    {Name = "Bridge", Requirement = 1e12, Position = Vector3.new(-2582, 5516, -500)},
-    {Name = "Waterfall", Requirement = 1e15, Position = Vector3.new(-2547, 5410, -484)},
-    {Name = "Spirit Lantern", Requirement = 100e15, AnchorNames = {"spiritlantern", "spiritlanternarea"}, AnchorRetryInterval = 3},
-    {Name = "Yin Yang Lawn", Requirement = 10e18, EntryRequirement = 10.1e18, AnchorNames = {"yinyanglawn", "yinyangarea", "yinyang"}, AnchorRetryInterval = 3},
-    {Name = "Life Tree", Requirement = 1e21, AnchorNames = {"lifetree", "lifetreearea"}, AnchorRetryInterval = 3},
-    {Name = "Mind Moai", Requirement = 250e21, AnchorNames = {"mindmoai", "mindmoaiarea"}, AnchorRetryInterval = 3},
-    {Name = "Spirit Gate", Requirement = 60e24, AnchorNames = {"spiritgate", "spiritgatearea"}, AnchorRetryInterval = 3},
-    {Name = "Crescent Moon", Requirement = 15e27, AnchorNames = {"crescentmoon", "crescentmoonarea"}, AnchorRetryInterval = 3},
+    {Name = "First Lawn", Requirement = 1e6, Position = Vector3.new(-2529.599, 5486.411, -534.620), Yaw = -29.962, LookVector = Vector3.new(0.499, 0, -0.866)},
+    {Name = "Second Lawn", Requirement = 1e9, Position = Vector3.new(-2564.722, 5501.093, -440.435), Yaw = -89.785, LookVector = Vector3.new(1.000, 0, -0.004)},
+    {Name = "Bridge", Requirement = 1e12, Position = Vector3.new(-2581.933, 5516.429, -502.570), Yaw = -112.139, LookVector = Vector3.new(0.926, 0, 0.377)},
+    {Name = "Waterfall", Requirement = 1e15, Position = Vector3.new(-2549.090, 5412.568, -494.149), Yaw = -111.929, LookVector = Vector3.new(0.928, 0, 0.373)},
+    {Name = "Spirit Lantern", Requirement = 100e15, Position = Vector3.new(-2565.590, 5522.473, -543.406), Yaw = -107.660, LookVector = Vector3.new(0.953, 0, 0.303)},
+    {Name = "Yin Yang Lawn", Requirement = 10e18, EntryRequirement = 10.1e18, Position = Vector3.new(-2600.099, 5517.555, -448.706), Yaw = -111.730, LookVector = Vector3.new(0.929, 0, 0.370)},
+    {Name = "Life Tree", Requirement = 1e21, Position = Vector3.new(-2604.809, 5554.050, -560.948), Yaw = -105.009, LookVector = Vector3.new(0.966, 0, 0.259)},
+    {Name = "Mind Moai", Requirement = 250e21, Position = Vector3.new(-2642.591, 5570.654, -429.501), Yaw = -101.590, LookVector = Vector3.new(0.980, 0, 0.201)},
+    {Name = "Spirit Gate", Requirement = 60e24, Position = Vector3.new(-2636.047, 5550.704, -504.029), Yaw = -105.400, LookVector = Vector3.new(0.964, 0, 0.266)},
+    {Name = "Crescent Moon", Requirement = 15e27, Position = Vector3.new(-2736.453, 5628.827, -556.844), Yaw = -104.600, LookVector = Vector3.new(0.968, 0, 0.252)},
 }
 
 -- Fist Strength areas: requirements/multipliers follow the current SPTS wiki.
@@ -5557,23 +5564,85 @@ local function evaluateAutoAreaBT(statValue)
     end
 end
 
+local function equipPsyMeditateTool(character)
+    character = character or RYU_STATE.player.Character
+    local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+    if not character or not humanoid or humanoid.Health <= 0 then
+        return false, "personagem/Humanoid indisponivel"
+    end
+
+    local tool = findToolByName(character, "Meditate")
+    if not tool or not tool:IsA("Tool") then
+        return false, "Meditate nao encontrada na Character/Backpack"
+    end
+    if tool.Parent == character then
+        RYU_STATE.lastEquippedToolName = tool.Name
+        return true, "Meditate ja equipada"
+    end
+
+    local equipOk, equipError = pcall(function()
+        humanoid:EquipTool(tool)
+    end)
+    if not equipOk then
+        return false, "Humanoid:EquipTool falhou: " .. tostring(equipError)
+    end
+    if tool.Parent ~= character then
+        return false, "Meditate nao permaneceu equipada"
+    end
+
+    RYU_STATE.lastEquippedToolName = tool.Name
+    return true, "Meditate equipada e confirmada"
+end
+
+local function setAutoAreaPsyStatus(message, color)
+    if RYU_STATE.areaPsyStatusLabel and RYU_STATE.areaPsyStatusLabel.Parent then
+        RYU_STATE.areaPsyStatusLabel.Text = tostring(message)
+        RYU_STATE.areaPsyStatusLabel.TextColor3 = color or RYU_STATE.COLORS.Amber
+    end
+    setStatus(tostring(message), color or RYU_STATE.COLORS.Amber)
+end
+
 local function evaluateAutoAreaPsy(statValue)
     updateAreaStatus("PSY", statValue, RYU_STATE.PSY_AREAS, RYU_STATE.lastNavigatedPsyIndex)
-
     if not RYU_STATE.autoAreaPsyEnabled then return end
 
-    local bestIndex = getBestUnlockedAreaIndex(statValue, RYU_STATE.PSY_AREAS, "PSY")
-    if bestIndex <= 0 then return end
-
-    local targetArea = RYU_STATE.PSY_AREAS[bestIndex]
-    if bestIndex > RYU_STATE.lastNavigatedPsyIndex then
-        teleportToTrainingArea("PSY", bestIndex, targetArea)
+    if type(statValue) ~= "number" then
+        setAutoAreaPsyStatus("AUTO AREA PSY • NAO FOI POSSIVEL LER PSY", RYU_STATE.COLORS.Amber)
         return
     end
 
-    -- Re-enter the unlocked PSY area after respawn, knockback or displacement.
+    local bestIndex = getBestUnlockedAreaIndex(statValue, RYU_STATE.PSY_AREAS, "PSY")
+    if bestIndex <= 0 then
+        local firstArea = RYU_STATE.PSY_AREAS[1]
+        setAutoAreaPsyStatus(
+            "AUTO AREA PSY • AGUARDANDO " .. formatStatNumber(getAreaEntryRequirement("PSY", firstArea)),
+            RYU_STATE.COLORS.Amber
+        )
+        return
+    end
+
+    local character = RYU_STATE.player.Character
+    local toolReady, toolReason = equipPsyMeditateTool(character)
+    local targetArea = RYU_STATE.PSY_AREAS[bestIndex]
+
+    if bestIndex > RYU_STATE.lastNavigatedPsyIndex then
+        local moved, moveReason = teleportToTrainingArea("PSY", bestIndex, targetArea)
+        if not moved then
+            setAutoAreaPsyStatus(
+                "AUTO AREA PSY • TELEPORTE FALHOU: " .. tostring(moveReason or "motivo nao informado"),
+                RYU_STATE.COLORS.Amber
+            )
+            warn("[RYU PSY] Teleport failed:", moveReason)
+            return
+        end
+        toolReady, toolReason = equipPsyMeditateTool(character)
+        if not toolReady then
+            setAutoAreaPsyStatus("AUTO AREA PSY • MEDITATE PENDENTE: " .. tostring(toolReason), RYU_STATE.COLORS.Amber)
+        end
+        return
+    end
+
     if bestIndex == RYU_STATE.lastNavigatedPsyIndex then
-        local character = RYU_STATE.player.Character
         local root = character and character:FindFirstChild("HumanoidRootPart")
         local destination = root and getAreaDestination(targetArea)
         local distance = root and destination and (root.Position - destination.Position).Magnitude
@@ -5581,8 +5650,19 @@ local function evaluateAutoAreaPsy(statValue)
         if distance and distance > 28
             and now - (RYU_STATE.lastPsyPositionCorrectionAt or 0) >= 8 then
             RYU_STATE.lastPsyPositionCorrectionAt = now
-            teleportToTrainingArea("PSY", bestIndex, targetArea)
+            local moved, moveReason = teleportToTrainingArea("PSY", bestIndex, targetArea)
+            if not moved then
+                setAutoAreaPsyStatus(
+                    "AUTO AREA PSY • CORRECAO FALHOU: " .. tostring(moveReason or "motivo nao informado"),
+                    RYU_STATE.COLORS.Amber
+                )
+                warn("[RYU PSY] Position correction failed:", moveReason)
+            end
         end
+    end
+
+    if not toolReady then
+        setAutoAreaPsyStatus("AUTO AREA PSY • MEDITATE PENDENTE: " .. tostring(toolReason), RYU_STATE.COLORS.Amber)
     end
 end
 
@@ -5799,6 +5879,9 @@ local function runAreaMonitorRoute(routeName, callback)
     if routeName == "BT" and RYU_STATE.areaBTStatusLabel and RYU_STATE.areaBTStatusLabel.Parent then
         RYU_STATE.areaBTStatusLabel.Text = "BT: MONITOR ERROR • RETRYING"
         RYU_STATE.areaBTStatusLabel.TextColor3 = RYU_STATE.COLORS.Amber
+    elseif routeName == "PSY" and RYU_STATE.areaPsyStatusLabel and RYU_STATE.areaPsyStatusLabel.Parent then
+        RYU_STATE.areaPsyStatusLabel.Text = "PSY: MONITOR ERROR • RETRYING"
+        RYU_STATE.areaPsyStatusLabel.TextColor3 = RYU_STATE.COLORS.Amber
     end
     return false
 end
@@ -7863,6 +7946,7 @@ local function performQuestTrainingStep(objective)
         setAutoAreaBTEnabled(false)
         RYU_STATE.autoAreaFSEnabled = false
         RYU_STATE.autoAreaPsyEnabled = true
+        RYU_STATE.autoAreaPsyOwnsRespawn = false
         local toolActivated = activateQuestTrainingTool("PSY")
         actionOk = RYU_STATE.autoAreaPsyEnabled
         questSetStatus(
@@ -9684,7 +9768,10 @@ local function processReturn(record, deadCharacter)
             return not RYU_STATE.cleaned
                 and RYU_STATE.pendingReturn == record
                 and (RYU_STATE.enabled
-                    or (record.ReturnToBestBTArea == true and RYU_STATE.autoAreaBTEnabled == true))
+                    or (record.ReturnToBestBTArea == true and RYU_STATE.autoAreaBTEnabled == true)
+                    or (record.ReturnToBestPSYArea == true
+                        and RYU_STATE.autoAreaPsyEnabled == true
+                        and RYU_STATE.autoAreaPsyOwnsRespawn == true))
         end
 
         while returnIsActive() do
@@ -9709,7 +9796,9 @@ local function processReturn(record, deadCharacter)
                     -- Auto Area BT waits three seconds after the new Character and root are ready,
                     -- returns to the best unlocked area first, then selects the Chain there.
                     local areaReturnAt = os.clock() + 3
-                    local deadline = record.ReturnToBestBTArea
+                    local usesDedicatedAreaReturn = record.ReturnToBestBTArea == true
+                        or record.ReturnToBestPSYArea == true
+                    local deadline = usesDedicatedAreaReturn
                         and areaReturnAt
                         or (os.clock() + RYU_STATE.CONFIG.RESPAWN_DELAY)
 
@@ -9721,6 +9810,8 @@ local function processReturn(record, deadCharacter)
                         local remaining = math.ceil(deadline - os.clock())
                         if record.ReturnToBestBTArea then
                             setStatus("AUTO AREA BT • RETORNO EM " .. remaining .. "s", RYU_STATE.COLORS.Accent)
+                        elseif record.ReturnToBestPSYArea then
+                            setStatus("AUTO AREA PSY • RETORNO EM " .. remaining .. "s", RYU_STATE.COLORS.Accent)
                         else
                             setStatus("RETURNING IN " .. remaining .. " SECONDS", RYU_STATE.COLORS.Accent)
                         end
@@ -9747,6 +9838,9 @@ local function processReturn(record, deadCharacter)
                         local returnBTChainLevel = nil
                         local returnBTAreaName = nil
                         local returnBTTargetArea = nil
+                        local returnPSYIndex = nil
+                        local returnPSYAreaName = nil
+                        local returnPSYValue = nil
 
                         if record.ReturnToBestBTArea then
                             -- Wait for the persisted BT stat to be readable after the new Character loads.
@@ -9881,6 +9975,77 @@ local function processReturn(record, deadCharacter)
                             end
                         end
 
+                        if record.ReturnToBestPSYArea then
+                            local currentPSY = tonumber(readPlayerStatValue("PSY"))
+                            local statDeadline = os.clock() + 5
+                            while currentPSY == nil and returnIsActive()
+                                and RYU_STATE.player.Character == character
+                                and humanoid.Health > 0 and os.clock() < statDeadline do
+                                task.wait(0.25)
+                                currentPSY = tonumber(readPlayerStatValue("PSY"))
+                            end
+
+                            if currentPSY == nil then
+                                RYU_STATE.pendingReturn = nil
+                                RYU_STATE.lastNavigatedPsyIndex = 0
+                                RYU_STATE.lastPsyPositionCorrectionAt = 0
+                                setStatus("AUTO AREA PSY • AGUARDANDO LEITURA DO PSY", RYU_STATE.COLORS.Amber)
+                                warn("[RYU] PSY respawn return paused: PSY stat was not readable.")
+                                return
+                            end
+
+                            currentPSY = tonumber(readPlayerStatValue("PSY")) or currentPSY
+                            local bestIndex = getBestUnlockedAreaIndex(currentPSY, RYU_STATE.PSY_AREAS, "PSY")
+                            if bestIndex <= 0 then
+                                RYU_STATE.pendingReturn = nil
+                                RYU_STATE.lastNavigatedPsyIndex = 0
+                                RYU_STATE.lastPsyPositionCorrectionAt = 0
+                                setStatus("AUTO AREA PSY • NENHUMA AREA LIBERADA", RYU_STATE.COLORS.Amber)
+                                return
+                            end
+
+                            local bestArea = RYU_STATE.PSY_AREAS[bestIndex]
+                            local bestDestination = getAreaDestination(bestArea)
+                            if not bestDestination then
+                                RYU_STATE.pendingReturn = nil
+                                RYU_STATE.lastNavigatedPsyIndex = 0
+                                RYU_STATE.lastPsyPositionCorrectionAt = 0
+                                setStatus("AUTO AREA PSY • DESTINO NAO LOCALIZADO", RYU_STATE.COLORS.Amber)
+                                warn("[RYU] PSY respawn destination unavailable:", bestArea.Name)
+                                return
+                            end
+
+                            returnCFrame = bestDestination
+                            returnPSYIndex = bestIndex
+                            returnPSYAreaName = bestArea.Name
+                            returnPSYValue = currentPSY
+
+                            print(string.format(
+                                "[RYU PSY RETURN] PSY=%s | AREA=%s | REQUIREMENT=%s",
+                                formatStatNumber(currentPSY),
+                                tostring(bestArea.Name),
+                                formatStatNumber(getAreaEntryRequirement("PSY", bestArea))
+                            ))
+
+                            while returnIsActive()
+                                and RYU_STATE.player.Character == character
+                                and humanoid.Health > 0
+                                and os.clock() < areaReturnAt do
+                                setStatus(
+                                    "AUTO AREA PSY • RETORNO EM "
+                                        .. math.ceil(math.max(0, areaReturnAt - os.clock())) .. "s",
+                                    RYU_STATE.COLORS.Accent
+                                )
+                                task.wait(0.10)
+                            end
+
+                            if not returnIsActive() then return end
+                            if RYU_STATE.player.Character ~= character or humanoid.Health <= 0 then
+                                previousCharacter = character
+                                return
+                            end
+                        end
+
                         if not returnCFrame then
                             RYU_STATE.pendingReturn = nil
                             setStatus("RESPAWN RETURN • POSICAO INDISPONIVEL", RYU_STATE.COLORS.Amber)
@@ -9908,6 +10073,10 @@ local function processReturn(record, deadCharacter)
                                 or "NORMAL"
                             RYU_STATE.lastBTPositionCorrectionAt = os.clock()
                             print("[RYU] Auto Area BT respawn ->", tostring(returnBTAreaName or "BT AREA"))
+                        elseif returnPSYIndex then
+                            RYU_STATE.lastNavigatedPsyIndex = returnPSYIndex
+                            RYU_STATE.lastPsyPositionCorrectionAt = 0
+                            print("[RYU] Auto Area PSY respawn ->", tostring(returnPSYAreaName or "PSY AREA"))
                         else
                             print("[RYU] Position restored.")
                         end
@@ -9932,6 +10101,32 @@ local function processReturn(record, deadCharacter)
                                 if restored then
                                     setStatus("POSICAO + " .. record.ToolName .. " • BT NORMAL", RYU_STATE.COLORS.Green)
                                 end
+                            end
+                        elseif returnPSYIndex then
+                            local toolReady = false
+                            local toolReason = "Meditate ainda nao apareceu na Backpack"
+                            local toolDeadline = os.clock() + 5
+                            repeat
+                                if not returnIsActive()
+                                    or RYU_STATE.player.Character ~= character
+                                    or humanoid.Health <= 0 then
+                                    return
+                                end
+                                toolReady, toolReason = equipPsyMeditateTool(character)
+                                if not toolReady then task.wait(0.25) end
+                            until toolReady or os.clock() >= toolDeadline
+
+                            if toolReady then
+                                setStatus(
+                                    "AUTO AREA PSY • " .. tostring(returnPSYAreaName) .. " • MEDITATE EQUIPADA",
+                                    RYU_STATE.COLORS.Green
+                                )
+                            else
+                                setStatus(
+                                    "AUTO AREA PSY • MEDITATE PENDENTE: " .. tostring(toolReason),
+                                    RYU_STATE.COLORS.Amber
+                                )
+                                warn("[RYU] PSY respawn returned to area, but Meditate is not equipped:", toolReason)
                             end
                         elseif RYU_STATE.autoEquipEnabled and record.ToolName then
                             setStatus("POSITION RESTORED • EQUIPPING", RYU_STATE.COLORS.Green)
@@ -10010,6 +10205,10 @@ local function processReturn(record, deadCharacter)
                 RYU_STATE.AUTOMATION_MANAGER.LastBTAreaMode = nil
                 RYU_STATE.lastBTPositionCorrectionAt = 0
                 setStatus("AUTO AREA BT • RETRYING AFTER RETURN ERROR", RYU_STATE.COLORS.Amber)
+            elseif record.ReturnToBestPSYArea and RYU_STATE.autoAreaPsyEnabled then
+                RYU_STATE.lastNavigatedPsyIndex = 0
+                RYU_STATE.lastPsyPositionCorrectionAt = 0
+                setStatus("AUTO AREA PSY • RETRYING AFTER RETURN ERROR", RYU_STATE.COLORS.Amber)
             end
         end
     end)
@@ -10079,7 +10278,9 @@ local function bindCharacter(character)
         RYU_STATE.deathConnection = humanoid.Died:Connect(function()
             RYU_STATE.QUEST_WEIGHT.releaseMotion()
             local returnToBTArea = RYU_STATE.autoAreaBTEnabled == true
-            if RYU_STATE.cleaned or (not RYU_STATE.enabled and not returnToBTArea) then return end
+            local returnToPSYArea = RYU_STATE.autoAreaPsyEnabled == true
+                and RYU_STATE.autoAreaPsyOwnsRespawn == true
+            if RYU_STATE.cleaned or (not RYU_STATE.enabled and not returnToBTArea and not returnToPSYArea) then return end
 
             local deathCFrame = nil
             if root and root.Parent then
@@ -10090,7 +10291,7 @@ local function bindCharacter(character)
             end
 
             local savedCFrame = nil
-            if not returnToBTArea then
+            if not returnToBTArea and not returnToPSYArea then
                 savedCFrame = deathCFrame or RYU_STATE.lastAliveCFrame
                 if not savedCFrame then return end
             end
@@ -10112,6 +10313,7 @@ local function bindCharacter(character)
                 CFrame = savedCFrame,
                 ToolName = savedToolName,
                 ReturnToBestBTArea = returnToBTArea,
+                ReturnToBestPSYArea = returnToPSYArea,
                 DeathAt = os.clock(),
                 LastBTAreaIndex = RYU_STATE.lastNavigatedBTIndex,
                 LastBTAreaMode = RYU_STATE.AUTOMATION_MANAGER.LastBTAreaMode,
@@ -10131,6 +10333,9 @@ local function bindCharacter(character)
             if returnToBTArea then
                 setStatus("DEATH DETECTED • AUTO AREA BT VAI RETORNAR", RYU_STATE.COLORS.Accent)
                 print("[RYU] Death detected; recalculating the best unlocked BT/Chain area after respawn.")
+            elseif returnToPSYArea then
+                setStatus("DEATH DETECTED • AUTO AREA PSY VAI RETORNAR", RYU_STATE.COLORS.Accent)
+                print("[RYU] Death detected; recalculating the best unlocked PSY area after respawn.")
             else
                 setStatus("DEATH DETECTED • POSITION SAVED", RYU_STATE.COLORS.Accent)
                 print("[RYU] Saved position.")
@@ -10240,6 +10445,13 @@ keepConnection(RYU_STATE.respawnButton.MouseButton1Click:Connect(function()
         saveSettings()
         setStatus("AUTO AREA BT JA INCLUI RETORNO AUTOMATICO APOS MORTE", RYU_STATE.COLORS.Green)
         return
+    elseif RYU_STATE.autoAreaPsyEnabled and RYU_STATE.autoAreaPsyOwnsRespawn then
+        RYU_STATE.enabled = false
+        RYU_STATE.CONFIG.AUTO_RESPAWN = false
+        updateAllToggles()
+        saveSettings()
+        setStatus("AUTO AREA PSY JA INCLUI RETORNO AUTOMATICO APOS MORTE", RYU_STATE.COLORS.Green)
+        return
     end
     RYU_STATE.enabled = not RYU_STATE.enabled
 
@@ -10305,6 +10517,7 @@ keepConnection(RYU_STATE.autoAreaBTButton.MouseButton1Click:Connect(function()
         RYU_STATE.CONFIG.AUTO_RESPAWN = false
         RYU_STATE.autoAreaFSEnabled = false
         RYU_STATE.autoAreaPsyEnabled = false
+        RYU_STATE.autoAreaPsyOwnsRespawn = false
         if RYU_STATE.pendingReturn then
             RYU_STATE.pendingReturn.ReturnToBestBTArea = true
             RYU_STATE.pendingReturn.CFrame = nil
@@ -10377,68 +10590,47 @@ end))
 
 keepConnection(RYU_STATE.autoAreaPsyButton.MouseButton1Click:Connect(function()
     if blockCompetingToggleDuringHunt() then return end
-        if ignoreClickAfterWindowDrag() then return end
+    if ignoreClickAfterWindowDrag() then return end
+
     RYU_STATE.autoAreaPsyEnabled = not RYU_STATE.autoAreaPsyEnabled
     if RYU_STATE.autoAreaPsyEnabled then
         setAutoAreaBTEnabled(false)
-        if RYU_STATE.pendingReturn and RYU_STATE.pendingReturn.ReturnToBestBTArea then
+        RYU_STATE.autoAreaPsyOwnsRespawn = true
+        RYU_STATE.enabled = false
+        RYU_STATE.CONFIG.AUTO_RESPAWN = false
+        RYU_STATE.autoAreaFSEnabled = false
+        RYU_STATE.pendingReturn = nil
+        RYU_STATE.lastNavigatedPsyIndex = 0
+        RYU_STATE.lastPsyPositionCorrectionAt = 0
+
+        setStatus("AUTO AREA PSY • LENDO PSY E EQUIPANDO MEDITATE", RYU_STATE.COLORS.Green)
+        local character = RYU_STATE.player.Character
+        local toolReady, toolReason = equipPsyMeditateTool(character)
+        if not toolReady then
+            setAutoAreaPsyStatus("AUTO AREA PSY • MEDITATE PENDENTE: " .. tostring(toolReason), RYU_STATE.COLORS.Amber)
+        end
+
+        local readOk, livePSY = pcall(readPlayerStatValue, "PSY")
+        if not readOk then
+            setAutoAreaPsyStatus("AUTO AREA PSY • ERRO AO LER PSY: " .. tostring(livePSY), RYU_STATE.COLORS.Amber)
+            warn("[RYU PSY] Initial PSY read failed:", livePSY)
+        elseif type(livePSY) ~= "number" then
+            setAutoAreaPsyStatus("AUTO AREA PSY • NAO CONSEGUI LER PSY", RYU_STATE.COLORS.Amber)
+        else
+            local evaluateOk, evaluateError = pcall(evaluateAutoAreaPsy, livePSY)
+            if not evaluateOk then
+                setAutoAreaPsyStatus("AUTO AREA PSY • ERRO: " .. tostring(evaluateError), RYU_STATE.COLORS.Amber)
+                warn("[RYU PSY] Initial area evaluation failed:", evaluateError)
+            end
+        end
+    else
+        RYU_STATE.autoAreaPsyOwnsRespawn = false
+        if RYU_STATE.pendingReturn and RYU_STATE.pendingReturn.ReturnToBestPSYArea then
             RYU_STATE.pendingReturn = nil
         end
-        RYU_STATE.autoAreaFSEnabled = false
-        RYU_STATE.lastNavigatedPsyIndex = 0
-        setStatus("AREA PSY: PROCURANDO PROXIMA AREA", RYU_STATE.COLORS.Green)
-
-        -- Select the existing PSY hotbar tool with the same background-capable
-        -- input route used elsewhere in RYU. Slot 3 must work while Roblox is minimized.
-        task.spawn(function()
-            task.wait(0.05)
-            if RYU_STATE.cleaned or not RYU_STATE.autoAreaPsyEnabled then return end
-
-            local character = RYU_STATE.player.Character
-            local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-            if not character or not humanoid or humanoid.Health <= 0 then return end
-
-            local psyTool = findTrainingToolForQuest("PSY")
-            if not psyTool then
-                warn("[RYU] Auto Area PSY: Meditate/Psychic tool not found in Character or Backpack.")
-                return
-            end
-
-            if psyTool.Parent == character then
-                RYU_STATE.lastEquippedToolName = psyTool.Name
-                print("[RYU] Auto Area PSY: tool already equipped:", psyTool.Name)
-                return
-            end
-
-            local sent, reason = sendRobloxKeyInput(
-                0x33,
-                Enum.KeyCode.Three,
-                "0x33",
-                0.06
-            )
-            if not sent then
-                warn("[RYU] Auto Area PSY slot 3 input failed:", reason)
-                return
-            end
-
-            local deadline = os.clock() + 1.2
-            repeat
-                if RYU_STATE.cleaned or not RYU_STATE.autoAreaPsyEnabled
-                    or RYU_STATE.player.Character ~= character or humanoid.Health <= 0 then
-                    return
-                end
-                if psyTool.Parent == character then break end
-                task.wait(0.05)
-            until os.clock() >= deadline
-
-            if psyTool.Parent == character then
-                RYU_STATE.lastEquippedToolName = psyTool.Name
-                print("[RYU] Auto Area PSY: slot 3 equipped and confirmed:", psyTool.Name)
-            else
-                warn("[RYU] Auto Area PSY: slot 3 input reached Roblox, but the PSY tool was not equipped.")
-            end
-        end)
+        setStatus("AUTO AREA PSY DESATIVADO", RYU_STATE.COLORS.Sub)
     end
+
     updateAllToggles()
     saveSettings()
     print("[RYU] Auto Area PSY:", RYU_STATE.autoAreaPsyEnabled and "ON" or "OFF")
@@ -10454,6 +10646,10 @@ keepConnection(RYU_STATE.autoAreaFSButton.MouseButton1Click:Connect(function()
             RYU_STATE.pendingReturn = nil
         end
         RYU_STATE.autoAreaPsyEnabled = false
+        RYU_STATE.autoAreaPsyOwnsRespawn = false
+        if RYU_STATE.pendingReturn and RYU_STATE.pendingReturn.ReturnToBestPSYArea then
+            RYU_STATE.pendingReturn = nil
+        end
         RYU_STATE.lastNavigatedFSIndex = 0
         setStatus("AREA FS: CALCULANDO MELHOR AREA DISPONIVEL", RYU_STATE.COLORS.Green)
     end
@@ -10505,11 +10701,17 @@ keepConnection(RYU_STATE.autoQuestButton.MouseButton1Click:Connect(function()
         RYU_STATE.questSavedAreaBT = RYU_STATE.autoAreaBTEnabled
         RYU_STATE.questSavedAreaFS = RYU_STATE.autoAreaFSEnabled
         RYU_STATE.questSavedAreaPsy = RYU_STATE.autoAreaPsyEnabled
+        RYU_STATE.questSavedAreaPsyOwnsRespawn = RYU_STATE.autoAreaPsyOwnsRespawn
         questSetStatus("CALCULANDO MAIN QUEST PELOS ATRIBUTOS", RYU_STATE.COLORS.Green)
     else
         setAutoAreaBTEnabled(RYU_STATE.questSavedAreaBT)
         RYU_STATE.autoAreaFSEnabled = RYU_STATE.questSavedAreaFS
         RYU_STATE.autoAreaPsyEnabled = RYU_STATE.questSavedAreaPsy
+        RYU_STATE.autoAreaPsyOwnsRespawn = RYU_STATE.questSavedAreaPsyOwnsRespawn == true
+        if RYU_STATE.autoAreaPsyOwnsRespawn then
+            RYU_STATE.enabled = false
+            RYU_STATE.CONFIG.AUTO_RESPAWN = false
+        end
         RYU_STATE.questTrainingAnchorName = nil
         questSetStatus("DISABLED", RYU_STATE.COLORS.Sub)
     end

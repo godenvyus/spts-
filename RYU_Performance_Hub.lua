@@ -572,19 +572,28 @@ RYU_STATE.autoHuntEnabled = RYU_STATE.CONFIG.AUTO_HUNT
 RYU_STATE.autoDumbbellEnabled = RYU_STATE.CONFIG.AUTO_DUMBBELL
 RYU_STATE.huntSmartPullEnabled = RYU_STATE.CONFIG.HUNT_SMART_PULL
 RYU_STATE.huntDamageTestEnabled = RYU_STATE.CONFIG.HUNT_DAMAGE_TEST
+-- Auto Area BT is the only public switch for BT navigation and automatic Chain selection.
+local function setAutoAreaBTEnabled(enabled)
+    local active = enabled == true
+    RYU_STATE.autoAreaBTEnabled = active
+    RYU_STATE.autoEquipChainEnabled = active
+    RYU_STATE.CONFIG.AUTO_AREA_BT = active
+    RYU_STATE.CONFIG.AUTO_EQUIP_CHAIN = active
+end
+
 -- Only one destination can be active at a time; the character cannot train in two areas simultaneously.
+-- Legacy AutoEquipChain values are ignored: the current AutoAreaBT value owns both systems.
 if RYU_STATE.autoAreaFSEnabled then
-    RYU_STATE.autoAreaBTEnabled = false
+    setAutoAreaBTEnabled(false)
     RYU_STATE.autoAreaPsyEnabled = false
 elseif RYU_STATE.autoAreaBTEnabled then
+    setAutoAreaBTEnabled(true)
     RYU_STATE.autoAreaPsyEnabled = false
-end
-if RYU_STATE.autoEquipChainEnabled then
-    RYU_STATE.autoAreaBTEnabled = true
-    RYU_STATE.autoAreaFSEnabled = false
-    RYU_STATE.autoAreaPsyEnabled = false
+else
+    setAutoAreaBTEnabled(false)
 end
 if RYU_STATE.autoAreaBTEnabled then
+    RYU_STATE.autoAreaFSEnabled = false
     -- Auto Area BT owns the respawn return and must not compete with the saved-position system.
     RYU_STATE.enabled = false
     RYU_STATE.CONFIG.AUTO_RESPAWN = false
@@ -829,8 +838,6 @@ local function saveSettings()
         AutoClaimQuests = RYU_STATE.autoClaimQuestsEnabled,
         AutoRespawn = RYU_STATE.enabled,
         AutoEquip = RYU_STATE.autoEquipEnabled,
-        AutoEquipChain = RYU_STATE.autoEquipChainEnabled,
-        SelectedChain = RYU_STATE.selectedChainLevel,
         AutoAreaBT = RYU_STATE.autoAreaBTEnabled,
         AutoAreaFS = RYU_STATE.autoAreaFSEnabled,
         AutoAreaPsy = RYU_STATE.autoAreaPsyEnabled,
@@ -1831,16 +1838,16 @@ RYU_STATE.chainSelectButton.Position = UDim2.new(1, -14, 0, 49)
 RYU_STATE.chainSelectButton.Size = UDim2.fromOffset(110, 27)
 RYU_STATE.chainSelectButton.TextSize = 10
 
-RYU_STATE.makeControlRow(RYU_STATE.trainPage, 6, "Auto Area BT", "Teleporta para a melhor area BT/Chain liberada; desativa o Auto Respawn comum e retorna para essa melhor area automaticamente apos morrer.", RYU_STATE.autoAreaBTButton)
-RYU_STATE.makeControlRow(RYU_STATE.trainPage, 7, "Auto Area FS", "Escolhe Rock, Crystal ou God Star conforme FS e desbloqueios.", RYU_STATE.autoAreaFSButton)
-RYU_STATE.makeControlRow(RYU_STATE.trainPage, 8, "Auto Area PSY", "Seleciona a maior area Psychic ja desbloqueada.", RYU_STATE.autoAreaPsyButton)
-RYU_STATE.makeControlRow(RYU_STATE.trainPage, 9, "Death Grind", "O Auto Area BT exige um incremento do ultimo digito do requisito, independentemente deste ajuste.", RYU_STATE.deathGrindButton)
-RYU_STATE.makeControlRow(RYU_STATE.trainPage, 10, "Auto Dumbbell", "Equipa o maior dumbbell que seu FS suporta e ativa o treino automaticamente.", RYU_STATE.autoDumbbellButton)
-RYU_STATE.areaFSStatusCard = RYU_STATE.makeCard(RYU_STATE.trainPage, 11, 48)
+RYU_STATE.makeControlRow(RYU_STATE.trainPage, 5, "Auto Area BT", "Um unico botao: detecta e equipa a Chain correta, escolhe a melhor area BT, mostra a proxima meta e retorna sozinho apos morrer.", RYU_STATE.autoAreaBTButton)
+RYU_STATE.makeControlRow(RYU_STATE.trainPage, 6, "Auto Area FS", "Escolhe Rock, Crystal ou God Star conforme FS e desbloqueios.", RYU_STATE.autoAreaFSButton)
+RYU_STATE.makeControlRow(RYU_STATE.trainPage, 7, "Auto Area PSY", "Seleciona a maior area Psychic ja desbloqueada.", RYU_STATE.autoAreaPsyButton)
+RYU_STATE.makeControlRow(RYU_STATE.trainPage, 8, "Death Grind", "O Auto Area BT exige um incremento do ultimo digito do requisito, independentemente deste ajuste.", RYU_STATE.deathGrindButton)
+RYU_STATE.makeControlRow(RYU_STATE.trainPage, 9, "Auto Dumbbell", "Equipa o maior dumbbell que seu FS suporta e ativa o treino automaticamente.", RYU_STATE.autoDumbbellButton)
+RYU_STATE.areaFSStatusCard = RYU_STATE.makeCard(RYU_STATE.trainPage, 10, 48)
 RYU_STATE.uiLabel(RYU_STATE.areaFSStatusCard, "FIST STRENGTH PROGRESSION", UDim2.fromOffset(12, 5), UDim2.new(1, -24, 0, 14), 8, RYU_STATE.COLORS.Sub, Enum.Font.GothamBold)
 RYU_STATE.areaFSStatusLabel = RYU_STATE.uiLabel(RYU_STATE.areaFSStatusCard, "FS: AGUARDANDO", UDim2.fromOffset(12, 22), UDim2.new(1, -24, 0, 20), 9, RYU_STATE.COLORS.Text, Enum.Font.GothamMedium)
 RYU_STATE.areaFSStatusLabel.TextWrapped = true
-RYU_STATE.dumbbellStatusCard = RYU_STATE.makeCard(RYU_STATE.trainPage, 12, 48)
+RYU_STATE.dumbbellStatusCard = RYU_STATE.makeCard(RYU_STATE.trainPage, 11, 48)
 RYU_STATE.uiLabel(RYU_STATE.dumbbellStatusCard, "AUTO DUMBBELL STATUS", UDim2.fromOffset(12, 5), UDim2.new(1, -24, 0, 14), 8, RYU_STATE.COLORS.Sub, Enum.Font.GothamBold)
 RYU_STATE.dumbbellStatusLabel = RYU_STATE.uiLabel(RYU_STATE.dumbbellStatusCard, "DUMBBELL: AGUARDANDO", UDim2.fromOffset(12, 22), UDim2.new(1, -24, 0, 20), 9, RYU_STATE.COLORS.Text, Enum.Font.GothamMedium)
 RYU_STATE.dumbbellStatusLabel.TextWrapped = true
@@ -1884,6 +1891,10 @@ for level = 1, 4 do
     RYU_STATE.uiStroke(RYU_STATE.chainOptionButtons[level], RYU_STATE.COLORS.Stroke, 1, 0.2)
     RYU_STATE.uiButtonFX(RYU_STATE.chainOptionButtons[level])
 end
+
+-- Legacy selectors are detached from the visible HUD; Auto Area BT controls Chain automatically.
+RYU_STATE.chainRow.Parent = nil
+RYU_STATE.chainDropdown.Parent = nil
 
 -- Quests page
 RYU_STATE.makeSection(RYU_STATE.questPage, "QUEST AUTOMATION", "Main, Daily e Weekly com leitura de objetivos visiveis.", 1)
@@ -2348,7 +2359,6 @@ local function updateAllToggles()
     refreshToggle(RYU_STATE.equipButton, "AUTO EQUIP", RYU_STATE.autoEquipEnabled)
     refreshToggle(RYU_STATE.invisibleButton, "AUTO INVISIBLE", RYU_STATE.autoInvisibleEnabled)
     refreshToggle(RYU_STATE.antiAfkButton, "ANTI-AFK", RYU_STATE.antiAfkEnabled)
-    refreshToggle(RYU_STATE.chainButton, "AUTO EQUIP CHAIN", RYU_STATE.autoEquipChainEnabled)
     refreshToggle(RYU_STATE.autoAreaBTButton, "AUTO AREA BT", RYU_STATE.autoAreaBTEnabled)
     refreshToggle(RYU_STATE.autoAreaFSButton, "AUTO AREA FS", RYU_STATE.autoAreaFSEnabled)
     refreshToggle(RYU_STATE.autoAreaPsyButton, "AUTO AREA PSY", RYU_STATE.autoAreaPsyEnabled)
@@ -2383,22 +2393,14 @@ local function updateAllToggles()
     }
     RYU_STATE.questPriorityButton.Text = "PRIORIDADE: " .. (priorityLabels[RYU_STATE.SMART_TRAINING.QuestPriorityMode] or "AUTO")
 
+    RYU_STATE.chainDropdown.Visible = false
     local roman = (RYU_STATE.CHAIN_ROMANS or {"I", "II", "III", "IV"})[RYU_STATE.selectedChainLevel] or "I"
-    if RYU_STATE.autoEquipChainEnabled then
-        RYU_STATE.chainSelectButton.Text = "AUTO BT • CHAIN " .. roman
-        RYU_STATE.chainSelectButton.Active = false
-        RYU_STATE.chainSelectButton.AutoButtonColor = false
-        RYU_STATE.chainDropdown.Visible = false
-    else
-        RYU_STATE.chainSelectButton.Text = "CHAIN " .. roman .. "  v"
-        RYU_STATE.chainSelectButton.Active = true
-        RYU_STATE.chainSelectButton.AutoButtonColor = true
-    end
-    for level, optionButton in ipairs(RYU_STATE.chainOptionButtons) do
-        optionButton.BackgroundColor3 = (level == RYU_STATE.selectedChainLevel) and RYU_STATE.COLORS.Green or RYU_STATE.COLORS.Gray
-    end
-
-    RYU_STATE.dashboardChainLabel.Text = "CHAIN " .. roman .. " • AUTO EQUIP " .. (RYU_STATE.autoEquipChainEnabled and "ON" or "OFF")
+    local chainReady = RYU_STATE.autoChainReadyCharacter == RYU_STATE.player.Character
+        and RYU_STATE.autoChainReadyLevel == RYU_STATE.selectedChainLevel
+    local chainHudState = RYU_STATE.autoAreaBTEnabled
+        and (chainReady and "CHAIN CONFIRMADA" or "DETECTANDO CHAIN")
+        or "AUTO AREA BT OFF"
+    RYU_STATE.dashboardChainLabel.Text = chainHudState .. " • CHAIN " .. roman
     RYU_STATE.dashboardTaskLabel.Text = "CONTROLADOR: " .. tostring(RYU_STATE.AUTOMATION_MANAGER.GetOwner())
     refreshFooter()
 end
@@ -5275,14 +5277,15 @@ local function updateAreaStatus(statKey, statValue, areaList, lastIndex, activeC
             modeLabel = areaType .. " • GATE +1 DIGITO"
         end
         statusLabel.Text = string.format(
-            "%s [%s]: %s | PROXIMA: %s @ %s",
+            "%s [%s]: %s | PROX: %s @ %s | FALTAM %s",
             statKey,
             modeLabel,
             currentName,
             nextArea.Name,
             statKey == "BT"
                 and formatBTRequirementValue(threshold, nextArea.Requirement, nextArea.EntryDecimals)
-                or formatStatNumber(threshold)
+                or formatStatNumber(threshold),
+            formatStatNumber(math.max(0, threshold - statValue))
         )
     elseif statKey == "BT" then
         local currentChainLevel = activeChainLevel or (areaList[1] and areaList[1].ChainLevel)
@@ -5302,10 +5305,11 @@ local function updateAreaStatus(statKey, statValue, areaList, lastIndex, activeC
             local nextRoman = RYU_STATE.CHAIN_ROMANS[nextChainLevel] or tostring(nextChainLevel)
             if RYU_STATE.autoEquipChainEnabled and canEquipAt then
                 statusLabel.Text = string.format(
-                    "BT [%s]: %s | PROX CHAIN %s • LIBERA PARA EQUIPAR %s • AREA %s @ %s",
+                    "BT [%s]: %s | PROX CHAIN %s • EQUIPAR %s • AREA %s @ %s • FALTAM %s",
                     currentAreaType, currentName, nextRoman, formatStatNumber(canEquipAt),
                     nextChainArea.Name,
-                    formatBTRequirementValue(nextChainRequirement, nextChainArea.Requirement, nextChainArea.EntryDecimals)
+                    formatBTRequirementValue(nextChainRequirement, nextChainArea.Requirement, nextChainArea.EntryDecimals),
+                    formatStatNumber(math.max(0, nextChainRequirement - statValue))
                 )
             else
                 statusLabel.Text = string.format(
@@ -7592,7 +7596,7 @@ local function performQuestTrainingStep(objective)
 
     local runOk, runError = pcall(function()
     if statKey == "BT" then
-        RYU_STATE.autoAreaBTEnabled = true
+        setAutoAreaBTEnabled(true)
         RYU_STATE.autoAreaFSEnabled = false
         RYU_STATE.autoAreaPsyEnabled = false
         if RYU_STATE.autoEquipChainEnabled and not RYU_STATE.chainSelectionReady then
@@ -7608,7 +7612,7 @@ local function performQuestTrainingStep(objective)
         end
 
     elseif statKey == "PSY" then
-        RYU_STATE.autoAreaBTEnabled = false
+        setAutoAreaBTEnabled(false)
         RYU_STATE.autoAreaFSEnabled = false
         RYU_STATE.autoAreaPsyEnabled = true
         local toolActivated = activateQuestTrainingTool("PSY")
@@ -7620,7 +7624,7 @@ local function performQuestTrainingStep(objective)
         )
 
     elseif statKey == "FS" then
-        RYU_STATE.autoAreaBTEnabled = false
+        setAutoAreaBTEnabled(false)
         RYU_STATE.autoAreaFSEnabled = true
         RYU_STATE.autoAreaPsyEnabled = false
         local fsValue = readPlayerStatValue("FS") or 0
@@ -7635,7 +7639,7 @@ local function performQuestTrainingStep(objective)
         )
 
     elseif statKey == "MS" then
-        RYU_STATE.autoAreaBTEnabled = false
+        setAutoAreaBTEnabled(false)
         RYU_STATE.autoAreaFSEnabled = false
         RYU_STATE.autoAreaPsyEnabled = false
         local foundTreadmill = teleportQuestAnchor(character, RYU_STATE.QUEST_TRAINING_ANCHORS.MS_TREADMILL)
@@ -7651,7 +7655,7 @@ local function performQuestTrainingStep(objective)
         )
 
     elseif statKey == "JF" then
-        RYU_STATE.autoAreaBTEnabled = false
+        setAutoAreaBTEnabled(false)
         RYU_STATE.autoAreaFSEnabled = false
         RYU_STATE.autoAreaPsyEnabled = false
         local foundTrampoline = teleportQuestAnchor(character, RYU_STATE.QUEST_TRAINING_ANCHORS.JF_TRAMPOLINE)
@@ -7695,7 +7699,7 @@ RYU_STATE.QUEST_WEIGHT.performCombinedBTPSYStep = function(btObjective, psyObjec
     RYU_STATE.AUTOMATION_MANAGER.QuestActionAllowsArea = true
     RYU_STATE.lastQuestActionAt = os.clock()
 
-    RYU_STATE.autoAreaBTEnabled = true
+    setAutoAreaBTEnabled(true)
     RYU_STATE.autoAreaFSEnabled = false
     RYU_STATE.autoAreaPsyEnabled = false
 
@@ -10074,104 +10078,43 @@ keepConnection(RYU_STATE.invisibleButton.MouseButton1Click:Connect(function()
     saveSettings()
 end))
 
-keepConnection(RYU_STATE.chainButton.MouseButton1Click:Connect(function()
+keepConnection(RYU_STATE.autoAreaBTButton.MouseButton1Click:Connect(function()
     if blockCompetingToggleDuringHunt() then return end
     if ignoreClickAfterWindowDrag() then return end
-    RYU_STATE.autoEquipChainEnabled = not RYU_STATE.autoEquipChainEnabled
-    RYU_STATE.lastNavigatedBTIndex = 0
-    RYU_STATE.autoChainReadyCharacter = nil
-    RYU_STATE.autoChainReadyLevel = nil
-    if not RYU_STATE.autoEquipChainEnabled then
-        RYU_STATE.chainSelectionReady = true
-        RYU_STATE.autoChainReadyCharacter = nil
-        RYU_STATE.autoChainReadyLevel = nil
-        setStatus("AUTO CHAIN DESATIVADO • SELECAO MANUAL", RYU_STATE.COLORS.Sub)
-    else
-        RYU_STATE.chainDropdown.Visible = false
-        RYU_STATE.autoAreaBTEnabled = true
-        RYU_STATE.autoAreaFSEnabled = false
-        RYU_STATE.autoAreaPsyEnabled = false
+
+    setAutoAreaBTEnabled(not RYU_STATE.autoAreaBTEnabled)
+    if RYU_STATE.autoAreaBTEnabled then
+        -- Auto Area BT now owns Chain selection, area progression and respawn return.
         RYU_STATE.enabled = false
         RYU_STATE.CONFIG.AUTO_RESPAWN = false
+        RYU_STATE.autoAreaFSEnabled = false
+        RYU_STATE.autoAreaPsyEnabled = false
+        RYU_STATE.pendingReturn = RYU_STATE.pendingReturn
         if RYU_STATE.pendingReturn then
             RYU_STATE.pendingReturn.ReturnToBestBTArea = true
             RYU_STATE.pendingReturn.CFrame = nil
+            RYU_STATE.pendingReturn.DeathAt = RYU_STATE.pendingReturn.DeathAt or os.clock()
         end
         RYU_STATE.lastNavigatedBTIndex = 0
         RYU_STATE.AUTOMATION_MANAGER.LastBTAreaMode = nil
         RYU_STATE.lastBTPositionCorrectionAt = 0
         RYU_STATE.chainSelectionReady = false
-        setStatus("AUTO CHAIN + AUTO AREA BT • DETECTANDO BT", RYU_STATE.COLORS.Green)
-    end
-    updateAllToggles()
-    saveSettings()
-    print("[RYU] Auto Equip Chain:", RYU_STATE.autoEquipChainEnabled and "ON" or "OFF")
-end))
-
-keepConnection(RYU_STATE.chainSelectButton.MouseButton1Click:Connect(function()
-    if ignoreClickAfterWindowDrag() then return end
-    if RYU_STATE.autoEquipChainEnabled then
-        setStatus("AUTO CHAIN • A CHAIN E DEFINIDA PELO BT", RYU_STATE.COLORS.Green)
-        return
-    end
-    RYU_STATE.chainDropdown.Visible = not RYU_STATE.chainDropdown.Visible
-    RYU_STATE.chainSelectButton.Text = "CHAIN " .. RYU_STATE.CHAIN_ROMANS[RYU_STATE.selectedChainLevel]
-        .. (RYU_STATE.chainDropdown.Visible and "  ^" or "  v")
-end))
-
-for level, optionButton in ipairs(RYU_STATE.chainOptionButtons) do
-    keepConnection(optionButton.MouseButton1Click:Connect(function()
-        if ignoreClickAfterWindowDrag() or RYU_STATE.autoEquipChainEnabled then return end
-        RYU_STATE.selectedChainLevel = level
-        RYU_STATE.chainDropdown.Visible = false
-        RYU_STATE.lastNavigatedBTIndex = 0
         RYU_STATE.autoChainReadyCharacter = nil
         RYU_STATE.autoChainReadyLevel = nil
-        local currentBT = readPlayerStatValue("BT") or 0
-        if RYU_STATE.autoEquipChainEnabled
-            and RYU_STATE.SMART_TRAINING.IsSelectedChainUnlocked(currentBT) then
-            RYU_STATE.chainSelectionReady = false
-            setStatus("CHAIN " .. RYU_STATE.CHAIN_ROMANS[level] .. " • EQUIPARA APOS O PROXIMO RETORNO", RYU_STATE.COLORS.Amber)
-        else
-            RYU_STATE.chainSelectionReady = true
-            if RYU_STATE.autoEquipChainEnabled then
-                setStatus("AGUARDANDO REQUISITO DA CHAIN " .. RYU_STATE.CHAIN_ROMANS[level], RYU_STATE.COLORS.Amber)
-            end
-        end
-        updateAllToggles()
-        saveSettings()
-        print("[RYU] Selected Chain:", RYU_STATE.CHAIN_ROMANS[level])
-    end))
-end
-
-keepConnection(RYU_STATE.autoAreaBTButton.MouseButton1Click:Connect(function()
-    if blockCompetingToggleDuringHunt() then return end
-    if ignoreClickAfterWindowDrag() then return end
-    RYU_STATE.autoAreaBTEnabled = not RYU_STATE.autoAreaBTEnabled
-    if RYU_STATE.autoAreaBTEnabled then
-        -- Auto Area BT replaces the old saved-position Auto Respawn.
-        RYU_STATE.enabled = false
-        RYU_STATE.CONFIG.AUTO_RESPAWN = false
-        RYU_STATE.pendingReturn = nil
-
-        RYU_STATE.autoAreaFSEnabled = false
-        RYU_STATE.autoAreaPsyEnabled = false
-        RYU_STATE.lastNavigatedBTIndex = 0
-        RYU_STATE.AUTOMATION_MANAGER.LastBTAreaMode = nil
-        RYU_STATE.lastBTPositionCorrectionAt = 0
-        if not RYU_STATE.autoEquipChainEnabled then
-            RYU_STATE.chainSelectionReady = true -- User keeps the selected Chain equipped manually.
-        end
-        setStatus("AUTO AREA BT ON • RETORNO POS-MORTE INTEGRADO", RYU_STATE.COLORS.Green)
+        setStatus("AUTO AREA BT • DETECTANDO BT, CHAIN E MELHOR AREA", RYU_STATE.COLORS.Green)
     else
         if RYU_STATE.pendingReturn and RYU_STATE.pendingReturn.ReturnToBestBTArea then
             RYU_STATE.pendingReturn = nil
         end
-        setStatus("AUTO AREA BT DESATIVADO", RYU_STATE.COLORS.Sub)
+        RYU_STATE.chainSelectionReady = true
+        RYU_STATE.autoChainReadyCharacter = nil
+        RYU_STATE.autoChainReadyLevel = nil
+        setStatus("AUTO AREA BT DESATIVADO • CHAIN AUTOMATICA OFF", RYU_STATE.COLORS.Sub)
     end
+
     updateAllToggles()
     saveSettings()
-    print("[RYU] Auto Area BT:", RYU_STATE.autoAreaBTEnabled and "ON • BT RESPAWN ON" or "OFF")
+    print("[RYU] Auto Area BT + Auto Chain:", RYU_STATE.autoAreaBTEnabled and "ON" or "OFF")
 end))
 
 keepConnection(RYU_STATE.autoAreaPsyButton.MouseButton1Click:Connect(function()
@@ -10179,7 +10122,7 @@ keepConnection(RYU_STATE.autoAreaPsyButton.MouseButton1Click:Connect(function()
         if ignoreClickAfterWindowDrag() then return end
     RYU_STATE.autoAreaPsyEnabled = not RYU_STATE.autoAreaPsyEnabled
     if RYU_STATE.autoAreaPsyEnabled then
-        RYU_STATE.autoAreaBTEnabled = false
+        setAutoAreaBTEnabled(false)
         if RYU_STATE.pendingReturn and RYU_STATE.pendingReturn.ReturnToBestBTArea then
             RYU_STATE.pendingReturn = nil
         end
@@ -10248,7 +10191,7 @@ keepConnection(RYU_STATE.autoAreaFSButton.MouseButton1Click:Connect(function()
         if ignoreClickAfterWindowDrag() then return end
     RYU_STATE.autoAreaFSEnabled = not RYU_STATE.autoAreaFSEnabled
     if RYU_STATE.autoAreaFSEnabled then
-        RYU_STATE.autoAreaBTEnabled = false
+        setAutoAreaBTEnabled(false)
         if RYU_STATE.pendingReturn and RYU_STATE.pendingReturn.ReturnToBestBTArea then
             RYU_STATE.pendingReturn = nil
         end
@@ -10306,7 +10249,7 @@ keepConnection(RYU_STATE.autoQuestButton.MouseButton1Click:Connect(function()
         RYU_STATE.questSavedAreaPsy = RYU_STATE.autoAreaPsyEnabled
         questSetStatus("CALCULANDO MAIN QUEST PELOS ATRIBUTOS", RYU_STATE.COLORS.Green)
     else
-        RYU_STATE.autoAreaBTEnabled = RYU_STATE.questSavedAreaBT
+        setAutoAreaBTEnabled(RYU_STATE.questSavedAreaBT)
         RYU_STATE.autoAreaFSEnabled = RYU_STATE.questSavedAreaFS
         RYU_STATE.autoAreaPsyEnabled = RYU_STATE.questSavedAreaPsy
         RYU_STATE.questTrainingAnchorName = nil
@@ -10377,7 +10320,7 @@ local function disableCompetingAutomationForHunt()
     RYU_STATE.autoChainReadyCharacter = nil
     RYU_STATE.autoChainReadyLevel = nil
 
-    RYU_STATE.autoAreaBTEnabled = false
+    setAutoAreaBTEnabled(false)
     RYU_STATE.autoAreaFSEnabled = false
     RYU_STATE.autoAreaPsyEnabled = false
     RYU_STATE.autoQuestEnabled = false
@@ -11155,7 +11098,7 @@ local function getOverviewDoingNow()
     if RYU_STATE.pendingReturn then
         return "RESPAWN • VOLTANDO PARA A POSICAO SALVA"
     elseif RYU_STATE.chainRunBusy then
-        return "AUTO EQUIP CHAIN • " .. tostring(RYU_STATE.CHAIN_ROMANS[RYU_STATE.selectedChainLevel] or "I") .. " • SELECIONANDO"
+        return "AUTO AREA BT • CHAIN " .. tostring(RYU_STATE.CHAIN_ROMANS[RYU_STATE.selectedChainLevel] or "I") .. " • SELECIONANDO"
     elseif RYU_STATE.questInteractionBusy then
         return "SATH • INTERAGINDO COM O NPC DA QUEST"
     elseif hunt and hunt.Enabled == true then
@@ -11360,21 +11303,49 @@ RYU_STATE.refreshDashboard = function()
     local fsValue = dashboardValues.FS
     local psyValue = dashboardValues.PSY or 0
 
-    local btAreas = RYU_STATE.SMART_TRAINING.GetActiveBodyAreaList(btValue)
+    local btAreas, btAreaMode, btChainLevel = RYU_STATE.SMART_TRAINING.GetActiveBodyAreaList(btValue)
     local btIndex = getBestUnlockedAreaIndex(btValue, btAreas, "BT")
-    local btCurrent = btAreas[btIndex]
+    local btCurrent = btIndex > 0 and btAreas[btIndex] or nil
     local btNext = btAreas[btIndex + 1]
+    local btCurrentGate = btCurrent and getAreaEntryRequirement("BT", btCurrent) or 0
+    local btNextGate, btNextLabel, btNextEquipLabel
+
     if btNext then
-        local threshold = getAreaEntryRequirement("BT", btNext)
-        local ratio = threshold > 0 and math.clamp(btValue / threshold, 0, 1) or 0
+        btNextGate = getAreaEntryRequirement("BT", btNext)
+        btNextLabel = btNext.Name
+    else
+        local nextChainLevel = btChainLevel and (btChainLevel < 4 and btChainLevel + 1 or nil)
+            or (btAreaMode == "NORMAL" and 1 or nil)
+        local nextChainAreas = nextChainLevel and RYU_STATE.CHAIN_BODY_AREAS[nextChainLevel]
+        local nextChainArea = nextChainAreas and nextChainAreas[1]
+        if nextChainArea then
+            btNextGate = getAreaEntryRequirement("BT", nextChainArea)
+            btNextLabel = "CHAIN " .. (RYU_STATE.CHAIN_ROMANS[nextChainLevel] or tostring(nextChainLevel))
+                .. " • " .. nextChainArea.Name
+            local equipGate = RYU_STATE.SMART_TRAINING.ChainCanEquipRequirements[nextChainLevel]
+            if equipGate then btNextEquipLabel = " • EQUIPAR " .. formatStatNumber(equipGate) end
+        end
+    end
+
+    local btModeLabel = btChainLevel
+        and ("CHAIN " .. (RYU_STATE.CHAIN_ROMANS[btChainLevel] or tostring(btChainLevel)))
+        or "BT NORMAL"
+    if btNextGate then
+        local span = math.max(1, btNextGate - btCurrentGate)
+        local ratio = math.clamp((btValue - btCurrentGate) / span, 0, 1)
         RYU_STATE.BTProgressFill.Size = UDim2.new(ratio, 0, 1, 0)
-        RYU_STATE.areaBTStatusLabel.Text = "ATUAL: " .. tostring(btCurrent and btCurrent.Name or "BT")
-            .. " • " .. formatOverviewStatNumber(btValue)
-            .. " • PROX: " .. tostring(btNext.Name)
-            .. " (" .. formatOverviewStatNumber(threshold) .. ")"
+        RYU_STATE.areaBTStatusLabel.Text = "ATUAL: " .. btModeLabel .. " • "
+            .. tostring(btCurrent and btCurrent.Name or "AGUARDANDO PRIMEIRA AREA")
+            .. " • BT " .. formatOverviewStatNumber(btValue)
+            .. " • PROX: " .. tostring(btNextLabel)
+            .. " @ " .. formatOverviewStatNumber(btNextGate)
+            .. tostring(btNextEquipLabel or "")
+            .. " • FALTAM " .. formatOverviewStatNumber(math.max(0, btNextGate - btValue))
     else
         RYU_STATE.BTProgressFill.Size = UDim2.new(1, 0, 1, 0)
-        RYU_STATE.areaBTStatusLabel.Text = "BT " .. formatOverviewStatNumber(btValue) .. " • ULTIMA AREA DESBLOQUEADA"
+        RYU_STATE.areaBTStatusLabel.Text = "ATUAL: " .. btModeLabel .. " • "
+            .. tostring(btCurrent and btCurrent.Name or "AREA NAO LIBERADA")
+            .. " • BT " .. formatOverviewStatNumber(btValue) .. " • ULTIMA AREA"
     end
 
     local psyIndex = getBestUnlockedAreaIndex(psyValue, RYU_STATE.PSY_AREAS, "PSY")
@@ -11434,12 +11405,19 @@ RYU_STATE.refreshDashboard = function()
         RYU_STATE.dashboardTaskLabel.Text = getOverviewDoingNow()
     end
 
-    local roman = (RYU_STATE.CHAIN_ROMANS or {"I", "II", "III", "IV"})[RYU_STATE.selectedChainLevel] or "I"
+    local activeChainForHud = btChainLevel or RYU_STATE.selectedChainLevel
+    local roman = (RYU_STATE.CHAIN_ROMANS or {"I", "II", "III", "IV"})[activeChainForHud] or "I"
     if RYU_STATE.dashboardChainLabel and RYU_STATE.dashboardChainLabel.Parent then
-        local chainState = RYU_STATE.autoChainReadyCharacter == RYU_STATE.player.Character
-            and RYU_STATE.autoChainReadyLevel == RYU_STATE.selectedChainLevel and "EQUIPPED" or "WAITING"
-        RYU_STATE.dashboardChainLabel.Text = "CHAIN " .. roman .. " • AUTO EQUIP " .. (RYU_STATE.autoEquipChainEnabled and "ON" or "OFF")
-            .. " • " .. chainState
+        local chainState
+        if not RYU_STATE.autoAreaBTEnabled then
+            chainState = "AUTO AREA BT OFF"
+        elseif btChainLevel then
+            chainState = RYU_STATE.autoChainReadyCharacter == RYU_STATE.player.Character
+                and RYU_STATE.autoChainReadyLevel == btChainLevel and "EQUIPPED" or "SELECTING"
+        else
+            chainState = "BT NORMAL • CHAIN I QUANDO LIBERAR"
+        end
+        RYU_STATE.dashboardChainLabel.Text = "AUTO AREA BT • " .. roman .. " • " .. chainState
     end
 
     local questTier = getOverviewQuestTier()
@@ -11515,7 +11493,7 @@ print("[RYU] Auto Respawn:", RYU_STATE.enabled)
 print("[RYU] Auto Reconnect:", RYU_STATE.autoReconnectEnabled)
 print("[RYU] Auto Execute:", RYU_STATE.autoExecuteEnabled, "| Real queue_on_teleport:", type(RYU_STATE.queueOnTeleport) == "function")
 print("[RYU] Auto Equip:", RYU_STATE.autoEquipEnabled)
-print("[RYU] Auto Equip Chain:", RYU_STATE.autoEquipChainEnabled)
+print("[RYU] Auto Area BT owns Auto Chain:", RYU_STATE.autoAreaBTEnabled)
 print("[RYU] Auto Area BT:", RYU_STATE.autoAreaBTEnabled)
 print("[RYU] Auto Area FS:", RYU_STATE.autoAreaFSEnabled)
 print("[RYU] Auto Area PSY:", RYU_STATE.autoAreaPsyEnabled)
@@ -11533,8 +11511,8 @@ print("[RYU] FPS profile: stat memo + GUI tree snapshots + smaller Debloat batch
 print("[RYU] Overview: embedded inside Black Screen; main panel auto-minimizes when enabled")
 print("[RYU] Auto Invisible delay: " .. tostring(RYU_STATE.CONFIG.AUTO_INVISIBLE_DELAY) .. " seconds")
 print("[RYU] Sequencia Chain v21.21: retorno -> 1.5s -> BTWeight EquipTool -> 0.85s -> HUD -> Chain -> verificacao")
-print("[RYU] Chain selection: Chain " .. ({"I", "II", "III", "IV"})[RYU_STATE.selectedChainLevel])
-print("[RYU] Auto Chain: Humanoid:EquipTool(BTWeight) + scanner de HUD + selecao/verificacao")
+print("[RYU] Chain automatica atual:", ({"I", "II", "III", "IV"})[RYU_STATE.selectedChainLevel])
+print("[RYU] Auto Area BT: detecta BT + equipa Chain via BTWeight/HUD + seleciona a melhor area sem tecla")
 print("[RYU] Chain: sem tecla 5 e sem Tool:Activate; seleciona via sinal da GUI quando disponivel")
 print("[RYU] Auto Quest interval:", RYU_STATE.CONFIG.QUEST_SCAN_INTERVAL)
 print("[RYU] Auto Claim interval:", RYU_STATE.CONFIG.AUTO_CLAIM_SCAN_INTERVAL)

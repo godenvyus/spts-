@@ -5606,23 +5606,30 @@ local function evaluateAutoAreaPsy(statValue)
     updateAreaStatus("PSY", statValue, RYU_STATE.PSY_AREAS, RYU_STATE.lastNavigatedPsyIndex)
     if not RYU_STATE.autoAreaPsyEnabled then return end
 
+    -- Keep Meditate equipped even before First Lawn is unlocked or while PSY is temporarily unreadable.
+    local character = RYU_STATE.player.Character
+    local toolReady, toolReason = equipPsyMeditateTool(character)
+
     if type(statValue) ~= "number" then
-        setAutoAreaPsyStatus("AUTO AREA PSY • NAO FOI POSSIVEL LER PSY", RYU_STATE.COLORS.Amber)
+        local message = not toolReady
+            and ("AUTO AREA PSY • MEDITATE PENDENTE: " .. tostring(toolReason))
+            or "AUTO AREA PSY • NAO FOI POSSIVEL LER PSY"
+        setAutoAreaPsyStatus(message, RYU_STATE.COLORS.Amber)
         return
     end
 
     local bestIndex = getBestUnlockedAreaIndex(statValue, RYU_STATE.PSY_AREAS, "PSY")
     if bestIndex <= 0 then
         local firstArea = RYU_STATE.PSY_AREAS[1]
-        setAutoAreaPsyStatus(
-            "AUTO AREA PSY • AGUARDANDO " .. formatStatNumber(getAreaEntryRequirement("PSY", firstArea)),
-            RYU_STATE.COLORS.Amber
-        )
+        local message = "AUTO AREA PSY • AGUARDANDO "
+            .. formatStatNumber(getAreaEntryRequirement("PSY", firstArea))
+        if not toolReady then
+            message = message .. " • MEDITATE PENDENTE: " .. tostring(toolReason)
+        end
+        setAutoAreaPsyStatus(message, RYU_STATE.COLORS.Amber)
         return
     end
 
-    local character = RYU_STATE.player.Character
-    local toolReady, toolReason = equipPsyMeditateTool(character)
     local targetArea = RYU_STATE.PSY_AREAS[bestIndex]
 
     if bestIndex > RYU_STATE.lastNavigatedPsyIndex then
@@ -10783,6 +10790,7 @@ local function disableCompetingAutomationForHunt()
     setAutoAreaBTEnabled(false)
     RYU_STATE.autoAreaFSEnabled = false
     RYU_STATE.autoAreaPsyEnabled = false
+    RYU_STATE.autoAreaPsyOwnsRespawn = false
     RYU_STATE.autoQuestEnabled = false
     RYU_STATE.autoClaimQuestsEnabled = false
 

@@ -2247,7 +2247,7 @@ RYU_STATE.footerLabel.ZIndex = 12
 
 RYU_STATE.statusLabel = RYU_STATE.uiCreate("TextLabel", {
     Position = UDim2.fromOffset(174, 515),
-    Size = UDim2.new(1, -190, 0, 16),
+    Size = UDim2.new(1, -238, 0, 16),
     BackgroundTransparency = 1,
     Text = "STATUS: PRONTO",
     TextColor3 = RYU_STATE.COLORS.Sub,
@@ -2257,6 +2257,21 @@ RYU_STATE.statusLabel = RYU_STATE.uiCreate("TextLabel", {
     TextTruncate = Enum.TextTruncate.AtEnd,
     ZIndex = 12,
 }, RYU_STATE.window)
+
+RYU_STATE.statusCopyButton = RYU_STATE.uiCreate("TextButton", {
+    Position = UDim2.new(1, -58, 0, 515),
+    Size = UDim2.fromOffset(42, 16),
+    BackgroundColor3 = RYU_STATE.COLORS.Gray,
+    BorderSizePixel = 0,
+    Text = "COPIAR",
+    TextColor3 = RYU_STATE.COLORS.Sub,
+    TextSize = 7,
+    Font = Enum.Font.GothamBold,
+    AutoButtonColor = false,
+    ZIndex = 13,
+}, RYU_STATE.window)
+RYU_STATE.uiRound(RYU_STATE.statusCopyButton, 5)
+RYU_STATE.uiStroke(RYU_STATE.statusCopyButton, RYU_STATE.COLORS.Stroke, 1, 0.25)
 
 -- Drag ghost: only an outline moves until mouse/touch is released.
 RYU_STATE.dragGhost = RYU_STATE.uiCreate("Frame", {
@@ -2338,6 +2353,32 @@ local function setStatus(message, color)
         RYU_STATE.statusLabel.TextColor3 = color or RYU_STATE.COLORS.Sub
     end
 end
+
+keepConnection(RYU_STATE.statusCopyButton.MouseButton1Click:Connect(function()
+    local statusText = tostring(
+        RYU_STATE.statusLabel and RYU_STATE.statusLabel.Text or "STATUS: INDISPONIVEL"
+    )
+    local clipboardWriter = setclipboard or toclipboard or writeclipboard
+    if type(clipboardWriter) ~= "function" and type(syn) == "table" then
+        clipboardWriter = syn.write_clipboard
+    end
+
+    local copied = false
+    if type(clipboardWriter) == "function" then
+        local ok, result = pcall(clipboardWriter, statusText)
+        copied = ok and result ~= false
+    end
+
+    RYU_STATE.statusCopyButton.Text = copied and "COPIADO" or "SEM CLIP"
+    task.delay(1.2, function()
+        if RYU_STATE.statusCopyButton and RYU_STATE.statusCopyButton.Parent then
+            RYU_STATE.statusCopyButton.Text = "COPIAR"
+        end
+    end)
+    if not copied then
+        warn("[RYU] Clipboard API indisponivel neste executor.")
+    end
+end))
 
 local function refreshFooter()
     local debloatText = RYU_STATE.debloatEnabled and "ON" or "OFF"
@@ -4335,7 +4376,7 @@ local function selectChainLevel(character, selectedLevel)
     return selected == true, reason
 end
 
-local getBestAutoChainLevel, meetsBTEntryRequirement
+local getBestAutoChainLevel
 
 --// STAT READER + AUTOMATIC TRAINING AREA PROGRESSION
 --// Requirements refreshed from the SPTS Wiki (Dec 1, 2026).
@@ -4715,7 +4756,17 @@ getBestAutoChainLevel = function(btValue)
         local chainAreas = RYU_STATE.CHAIN_BODY_AREAS[chainLevel]
         local firstArea = chainAreas and chainAreas[1]
         if firstArea then
-            if meetsBTEntryRequirement(btValue, firstArea) then return chainLevel end
+            local threshold = tonumber(firstArea.AutoEntryRequirement)
+            if not threshold then
+                local requirement = tonumber(firstArea.Requirement)
+                if requirement then
+                    threshold = requirement + getBTOneDigitStep(requirement, firstArea.EntryDecimals)
+                end
+            end
+            if threshold then
+                local tolerance = math.max(math.abs(threshold) * 1e-12, 1e-12)
+                if btValue + tolerance >= threshold then return chainLevel end
+            end
         end
     end
     return nil
@@ -4739,8 +4790,20 @@ RYU_STATE.SMART_TRAINING.GetActiveBodyAreaList = function(btValue)
         for chainLevel = selectedLevel, 1, -1 do
             local chainAreas = RYU_STATE.CHAIN_BODY_AREAS[chainLevel]
             local firstArea = chainAreas and chainAreas[1]
-            if firstArea and meetsBTEntryRequirement(btValue, firstArea) then
-                return chainAreas, "CHAIN", chainLevel
+            if firstArea then
+                local threshold = tonumber(firstArea.AutoEntryRequirement)
+                if not threshold then
+                    local requirement = tonumber(firstArea.Requirement)
+                    if requirement then
+                        threshold = requirement + getBTOneDigitStep(requirement, firstArea.EntryDecimals)
+                    end
+                end
+                if threshold then
+                    local tolerance = math.max(math.abs(threshold) * 1e-12, 1e-12)
+                    if btValue + tolerance >= threshold then
+                        return chainAreas, "CHAIN", chainLevel
+                    end
+                end
             end
         end
     end
@@ -4812,14 +4875,6 @@ local function getAreaEntryRequirement(statKey, area)
     return area.Requirement
 end
 
--- Keep the one-last-digit BT gate, but absorb only floating-point representation noise.
-meetsBTEntryRequirement = function(btValue, area)
-    if type(btValue) ~= "number" or not area then return false end
-    local threshold = getAreaEntryRequirement("BT", area)
-    local tolerance = math.max(math.abs(threshold) * 1e-12, 1e-12)
-    return btValue + tolerance >= threshold
-end
-
 local function getBestUnlockedAreaIndex(statValue, areaList, statKey)
     local bestIndex = 0
     if type(statValue) ~= "number" then
@@ -4830,7 +4885,8 @@ local function getBestUnlockedAreaIndex(statValue, areaList, statKey)
         local threshold = getAreaEntryRequirement(statKey, area)
         local reached
         if statKey == "BT" then
-            reached = meetsBTEntryRequirement(statValue, area)
+            local tolerance = math.max(math.abs(threshold) * 1e-12, 1e-12)
+            reached = statValue + tolerance >= threshold
         else
             reached = statValue >= threshold
         end

@@ -87,8 +87,8 @@ RYU_STATE.CONFIG = {
     WEIGHT_MENU_TIMEOUT = 2.0,
     WEIGHT_ACTION_HOLD = 0.35,
     AUTO_AREA_SCAN_INTERVAL = 2.0,
-    AUTO_AREA_BT_SCAN_INTERVAL = 0.75,
-    BT_POSITION_CORRECTION_INTERVAL = 1.5,
+    AUTO_AREA_BT_SCAN_INTERVAL = 0.30,
+    BT_POSITION_CORRECTION_INTERVAL = 1.0,
     BT_RESPAWN_REUSE_RADIUS = 160,
     QUEST_SCAN_INTERVAL = 3.5,
     AUTO_CLAIM_SCAN_INTERVAL = 15.0,
@@ -580,6 +580,7 @@ local function setAutoAreaBTEnabled(enabled)
     local active = enabled == true
     RYU_STATE.autoAreaBTEnabled = active
     RYU_STATE.autoEquipChainEnabled = active
+    RYU_STATE.autoAreaBTStatusStage = nil
     RYU_STATE.CONFIG.AUTO_AREA_BT = active
     RYU_STATE.CONFIG.AUTO_EQUIP_CHAIN = active
 end
@@ -628,7 +629,7 @@ RYU_STATE.invisibleCharacterDone = nil
 RYU_STATE.invisibleScheduleSerial = 0
 RYU_STATE.antiAfkBusy = false
 RYU_STATE.chainRunBusy = false
-RYU_STATE.BODY_TOOL_SWITCH = {LastFamily = nil, LastAt = 0, Delay = 2.0, MenuBusy = nil}
+RYU_STATE.BODY_TOOL_SWITCH = {LastFamily = nil, LastAt = 0, Delay = 0.8, MenuBusy = nil}
 RYU_STATE.forceDumbbellReselect = false
 RYU_STATE.autoChainReadyCharacter = nil
 RYU_STATE.autoChainReadyLevel = nil
@@ -3865,7 +3866,7 @@ local function collectChainMenuTargets()
     local targets = {}
 
     for _, root in ipairs(getChainGuiRoots()) do
-        local ok, descendants = true, RYU_STATE.getCachedDescendants(root, 0.35)
+        local ok, descendants = true, RYU_STATE.getCachedDescendants(root, 0.12)
 
         if ok then
             -- Pass 1: direct button caption/name or a direct caption child.
@@ -4206,7 +4207,7 @@ end
 
 -- Aguarda o seletor aparecer depois de equipar BTWeight.
 local function waitForChainMenu(character, selectedLevel, timeout)
-    local deadline = os.clock() + math.max(0.1, tonumber(timeout) or 2.5)
+    local deadline = os.clock() + math.max(0.1, tonumber(timeout) or 1.8)
     repeat
         if RYU_STATE.cleaned or not RYU_STATE.autoEquipChainEnabled
             or RYU_STATE.player.Character ~= character then
@@ -4229,32 +4230,32 @@ local function openChainMenu(character, selectedLevel)
 
     print("[RYU CHAIN] BTWeight equipado diretamente:", tostring(equipReason))
 
-    -- Tempo solicitado entre Humanoid:EquipTool(BTWeight) e a leitura do HUD.
-    local readyAt = os.clock() + 0.85
-    while not RYU_STATE.cleaned and RYU_STATE.autoEquipChainEnabled
-        and RYU_STATE.player.Character == character and os.clock() < readyAt do
-        task.wait(math.min(0.05, math.max(0, readyAt - os.clock())))
-    end
-    if RYU_STATE.cleaned or not RYU_STATE.autoEquipChainEnabled
-        or RYU_STATE.player.Character ~= character then
-        return false, nil, "abertura cancelada durante a espera de 0.85s"
-    end
-    if not tool or tool.Parent ~= character then
-        return false, nil, "BTWeight nao permaneceu equipada no personagem"
-    end
+    -- Poll the HUD as soon as BTWeight is equipped instead of always sleeping 0.85s.
+    -- The short polling interval catches early GUI creation without a slow fixed delay.
+    local deadline = os.clock() + 2.0
+    repeat
+        if RYU_STATE.cleaned or not RYU_STATE.autoEquipChainEnabled
+            or RYU_STATE.player.Character ~= character then
+            return false, nil, "abertura cancelada"
+        end
+        if not tool or tool.Parent ~= character then
+            return false, nil, "BTWeight nao permaneceu equipada no personagem"
+        end
+
+        local state = scanChainMenuState(selectedLevel)
+        if state.IsOpen then
+            return true, state, "HUD detectado por leitura rapida"
+        end
+        task.wait(0.08)
+    until os.clock() >= deadline
 
     local current = scanChainMenuState(selectedLevel)
-    if current.IsOpen then return true, current, "HUD detectado apos 0.85s" end
-
-    local opened, state, reason = waitForChainMenu(character, selectedLevel, 2.5)
-    if opened then return true, state, "HUD aberto por BTWeight" end
-    current = scanChainMenuState(selectedLevel)
     if current.IsOpen then return true, current, "HUD detectado na leitura final" end
-    return false, nil, reason
+    return false, nil, "HUD de Chains nao apareceu depois de equipar BTWeight"
 end
 
 local function verifyChainSelection(character, selectedLevel, clickedTarget)
-    local deadline = os.clock() + 1.4
+    local deadline = os.clock() + 1.0
     local closedSamples = 0
     while not RYU_STATE.cleaned and RYU_STATE.autoEquipChainEnabled
         and RYU_STATE.player.Character == character and os.clock() < deadline do
@@ -4272,7 +4273,7 @@ local function verifyChainSelection(character, selectedLevel, clickedTarget)
                 return true, "Chain marcada como selecionada"
             end
         end
-        task.wait(0.12)
+        task.wait(0.08)
     end
     return false, "o jogo nao confirmou a selecao da Chain"
 end
@@ -5348,7 +5349,21 @@ local function updateAreaStatus(statKey, statValue, areaList, lastIndex, activeC
     statusLabel.TextColor3 = bestIndex > lastIndex and RYU_STATE.COLORS.Green or RYU_STATE.COLORS.Sub
 end
 
+local function setAutoAreaBTStage(stageKey, message, color)
+    if RYU_STATE.autoAreaBTStatusStage == stageKey then return end
+    RYU_STATE.autoAreaBTStatusStage = stageKey
+    setStatus(message, color or RYU_STATE.COLORS.Green)
+end
+
 local function evaluateAutoAreaBT(statValue)
+    if type(statValue) ~= "number" then
+        updateAreaStatus("BT", statValue, RYU_STATE.SMART_TRAINING.NormalBodyAreas, 0)
+        if RYU_STATE.autoAreaBTEnabled then
+            setAutoAreaBTStage("READ_BT", "AUTO AREA BT • LENDO BODY TOUGHNESS...", RYU_STATE.COLORS.Amber)
+        end
+        return
+    end
+
     local areaList, areaMode, activeChainLevel = RYU_STATE.SMART_TRAINING.GetActiveBodyAreaList(statValue)
     local modeKey = areaMode == "CHAIN"
         and ("CHAIN_" .. tostring(activeChainLevel or 0))
@@ -5372,51 +5387,87 @@ local function evaluateAutoAreaBT(statValue)
 
     updateAreaStatus("BT", statValue, areaList, RYU_STATE.lastNavigatedBTIndex, activeChainLevel)
     if not RYU_STATE.autoAreaBTEnabled then return end
+
     if RYU_STATE.autoEquipChainEnabled and activeChainLevel then
         local chainReady = RYU_STATE.autoChainReadyCharacter == RYU_STATE.player.Character
             and RYU_STATE.autoChainReadyLevel == activeChainLevel
             and RYU_STATE.chainSelectionReady == true
         if not chainReady then
             RYU_STATE.chainSelectionReady = false
+            local roman = RYU_STATE.CHAIN_ROMANS[activeChainLevel] or tostring(activeChainLevel)
             if RYU_STATE.areaBTStatusLabel and RYU_STATE.areaBTStatusLabel.Parent then
-                RYU_STATE.areaBTStatusLabel.Text = "AUTO AREA BT • AGUARDANDO CHAIN "
-                    .. (RYU_STATE.CHAIN_ROMANS[activeChainLevel] or tostring(activeChainLevel))
+                RYU_STATE.areaBTStatusLabel.Text = "AUTO AREA BT • EQUIPANDO CHAIN " .. roman
             end
+            setAutoAreaBTStage(
+                "CHAIN_" .. tostring(activeChainLevel),
+                "AUTO AREA BT • EQUIPANDO CHAIN " .. roman .. "...",
+                RYU_STATE.COLORS.Amber
+            )
             return
         end
     end
 
-    -- Teleport only after the BT-derived Chain is selected and verified.
-
     local bestIndex = getBestUnlockedAreaIndex(statValue, areaList, "BT")
-    if bestIndex <= 0 then return end
+    if bestIndex <= 0 then
+        setAutoAreaBTStage("NO_AREA", "AUTO AREA BT • BT DETECTADO • NENHUMA AREA LIBERADA", RYU_STATE.COLORS.Amber)
+        return
+    end
 
     local targetArea = areaList[bestIndex]
-    -- A changed index in either direction means the old route is stale.
-    -- Do not rely on a monotonically increasing area index after stats/respawn updates.
+    local chainLabel = activeChainLevel
+        and ("CHAIN " .. (RYU_STATE.CHAIN_ROMANS[activeChainLevel] or tostring(activeChainLevel)))
+        or "BT NORMAL"
+
     if bestIndex ~= RYU_STATE.lastNavigatedBTIndex then
+        setAutoAreaBTStage(
+            "NAVIGATE_" .. modeKey .. "_" .. tostring(bestIndex),
+            "AUTO AREA BT • ENTRANDO EM: " .. targetArea.Name,
+            RYU_STATE.COLORS.Accent
+        )
         teleportToTrainingArea("BT", bestIndex, targetArea)
         return
     end
 
     -- Continuous guardian: recover from knockback, death spawn, external teleports
-    -- and manual movement. The cooldown prevents a teleport every scan tick.
+    -- and manual movement. Resolve the destination once per cycle and report the live state.
     local character = RYU_STATE.player.Character
     local humanoid = character and character:FindFirstChildOfClass("Humanoid")
     local root = character and character:FindFirstChild("HumanoidRootPart")
-    local destination = root and getAreaDestination(targetArea)
-    local distance = root and destination and (root.Position - destination.Position).Magnitude
+    if not humanoid or humanoid.Health <= 0 or not root then
+        setAutoAreaBTStage("WAIT_CHARACTER", "AUTO AREA BT • AGUARDANDO PERSONAGEM...", RYU_STATE.COLORS.Amber)
+        return
+    end
+
+    local destination = getAreaDestination(targetArea)
+    local distance = destination and (root.Position - destination.Position).Magnitude
     local now = os.clock()
-    if humanoid and humanoid.Health > 0 and distance and distance > 28
+    if distance and distance > 28
         and now - (RYU_STATE.lastBTPositionCorrectionAt or 0) >= RYU_STATE.CONFIG.BT_POSITION_CORRECTION_INTERVAL then
+        setAutoAreaBTStage(
+            "CORRECT_" .. modeKey .. "_" .. tostring(bestIndex),
+            "AUTO AREA BT • RETORNANDO PARA " .. targetArea.Name .. "...",
+            RYU_STATE.COLORS.Accent
+        )
         RYU_STATE.lastBTPositionCorrectionAt = now
         local recovered = teleportToTrainingArea("BT", bestIndex, targetArea)
         if not recovered then
-            -- Keep retrying on the next guardian cycle if teleport was temporarily blocked.
             RYU_STATE.lastNavigatedBTIndex = 0
         end
+    elseif distance and distance <= 28 then
+        setAutoAreaBTStage(
+            "ACTIVE_" .. modeKey .. "_" .. tostring(bestIndex),
+            "AUTO AREA BT • " .. chainLabel .. " • " .. targetArea.Name,
+            RYU_STATE.COLORS.Green
+        )
+    elseif not destination then
+        setAutoAreaBTStage(
+            "ANCHOR_" .. modeKey .. "_" .. tostring(bestIndex),
+            "AUTO AREA BT • PROCURANDO LOCALIZADOR: " .. targetArea.Name,
+            RYU_STATE.COLORS.Amber
+        )
     end
 end
+
 local function evaluateAutoAreaPsy(statValue)
     updateAreaStatus("PSY", statValue, RYU_STATE.PSY_AREAS, RYU_STATE.lastNavigatedPsyIndex)
 
@@ -5548,7 +5599,7 @@ local function runAutoChainCycle()
         updateAllToggles()
         print("[RYU CHAIN] Auto selection confirmed -> Chain " .. roman .. " | BT=" .. formatStatNumber(currentBT))
     else
-        autoChainNextMenuRetryAt = os.clock() + 3.0
+        autoChainNextMenuRetryAt = os.clock() + 1.5
         RYU_STATE.chainSelectionReady = false
         local failure = callOk and tostring(reason or "selecao nao confirmada") or tostring(selected)
         setStatus("AUTO CHAIN " .. roman .. " • RETRY EM 3s • " .. failure, RYU_STATE.COLORS.Amber)
@@ -5566,9 +5617,9 @@ task.spawn(function()
                     RYU_STATE.BODY_TOOL_SWITCH.MenuBusy = nil
                 end
                 warn("[RYU CHAIN] Auto cycle error; retrying:", err)
-                autoChainNextMenuRetryAt = os.clock() + 3.0
+                autoChainNextMenuRetryAt = os.clock() + 1.5
             end
-            task.wait(0.35)
+            task.wait(0.20)
         else
             autoChainLastCharacter = nil
             autoChainNextMenuRetryAt = 0
